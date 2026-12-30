@@ -42,10 +42,10 @@ export const errors: typeof it = {
     noFly: 'A fly does not fit here: it needs a centre front that goes straight down from the waist, with room beside it and an opening of 10 to 20 cm.',
   },
   noGpuTitle: 'WebGPU not available',
-  noWebGpuReason: 'This browser does not support WebGPU. Use a recent version of Chrome, Edge or Safari.',
+  noWebGpuReason: 'This browser does not support WebGPU. Use a recent version of Chrome, Edge or Safari. On Linux, Chrome may need WebGPU switched on in chrome://flags.',
   insecureContextReason: 'This page is not in a secure context: WebGPU works only over HTTPS or on localhost. Open the page from an https address.',
   initFailure: {
-    noWebGpu: 'This browser does not support WebGPU. Use a recent version of Chrome, Edge or Safari.',
+    noWebGpu: 'This browser does not support WebGPU. Use a recent version of Chrome, Edge or Safari. On Linux, Chrome may need WebGPU switched on in chrome://flags.',
     noAdapter: 'No graphics card that works with WebGPU was found. Try another browser or another device.',
     deviceRequest: 'The graphics card could not be started. Reload the page to try again.',
   },

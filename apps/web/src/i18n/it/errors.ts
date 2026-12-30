@@ -42,12 +42,12 @@ export const errors = {
     noFly: "Qui la patta non ci sta: serve un centro davanti che scende dritto dalla vita, con posto accanto e un'apertura tra 10 e 20 cm.",
   } satisfies Record<RejectReason, string>,
   noGpuTitle: 'WebGPU non disponibile',
-  noWebGpuReason: 'Questo browser non supporta WebGPU. Usa una versione recente di Chrome, Edge o Safari.',
+  noWebGpuReason: 'Questo browser non supporta WebGPU. Usa una versione recente di Chrome, Edge o Safari. Su Linux, in Chrome può servire attivare WebGPU in chrome://flags.',
   insecureContextReason:
     'La pagina non è in un contesto sicuro: WebGPU funziona solo su HTTPS o su localhost.',
   initFailure: {
-    noWebGpu: 'Questo browser non supporta WebGPU.',
-    noAdapter: 'Nessuna scheda grafica compatibile con WebGPU è stata trovata.',
-    deviceRequest: 'Non è stato possibile avviare la scheda grafica.',
+    noWebGpu: 'Questo browser non supporta WebGPU. Usa una versione recente di Chrome, Edge o Safari. Su Linux, in Chrome può servire attivare WebGPU in chrome://flags.',
+    noAdapter: 'Nessuna scheda grafica compatibile con WebGPU è stata trovata. Prova un altro browser o un altro dispositivo.',
+    deviceRequest: 'Non è stato possibile avviare la scheda grafica. Ricarica la pagina per riprovare.',
   } satisfies Record<InitFailureKind, string>,
 };
