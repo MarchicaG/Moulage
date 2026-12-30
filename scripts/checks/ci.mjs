@@ -17,7 +17,7 @@ export default function ci(ctx) {
   if (!exists('.github', 'workflows')) return skip('no .github/workflows yet (T03)');
   const dir = path.join(root, '.github', 'workflows');
   let unchecked = false;
-  for (const f of ['ci.yml', 'bench.yml']) {
+  for (const f of ['ci.yml', 'bench.yml', 'pages.yml']) {
     const p = path.join(dir, f);
     if (!fs.existsSync(p)) {
       ctx.fail(`missing workflow: .github/workflows/${f}`);
