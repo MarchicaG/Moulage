@@ -135,9 +135,9 @@ one, so two people do not do the same work.
    Start from: `apps/web/index.html`, `apps/desktop/src-tauri/app-icon.png`.
 4. **A benchmark for the waistband.** `pattern/band` has a budget but no benchmark measures it.
    Start from: `benches/budgets.json`, then `benches/benches/pattern_real.rs`.
-5. **Make the CI green on Linux and Windows.** The workflow has never run. One known suspect: the
-   pinned PDF bytes hold only on one family of CPU and libm.
-   Start from: `.github/workflows/ci.yml`, `crates/mou-core/tests/pdf_bytes.rs`.
+5. **Run the tests that need a GPU on Linux or Windows.** The CI has none, so it skips them. Run
+   `node scripts/check.mjs --only=test` on a machine with a graphics card and report what fails.
+   Start from: `scripts/checks/test.mjs`, `crates/mou-sim/tests/gpu_common/mod.rs`.
 6. **Run the benchmarks on your machine.** There is one baseline, for one laptop. Report which
    budgets hold on yours. Start from: `benches/baselines/README.md`.
 7. **One rule written twice.** The filter of the edges finished with a strip exists in two places

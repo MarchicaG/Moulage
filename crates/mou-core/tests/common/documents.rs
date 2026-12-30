@@ -13,7 +13,8 @@ pub fn documents() -> Vec<(String, String)> {
     let read = |path: &std::path::PathBuf| {
         let json = std::fs::read_to_string(path).expect("a document");
         let name = path.strip_prefix(&root).expect("inside").display();
-        (name.to_string(), json)
+        // With `/` on Windows too.
+        (name.to_string().replace('\\', "/"), json)
     };
     paths.iter().map(read).collect()
 }

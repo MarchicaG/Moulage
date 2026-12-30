@@ -33,8 +33,8 @@ Be warned before you cut good fabric.
   has reported a toile cut and sewn from these PDFs. The list of toiles waiting is in
   `docs/STATUS.md`. If you sew one, please tell us what happened: it is the most useful
   contribution there is.
-- **Platforms.** Developed and tested on macOS (Apple silicon) only. The CI for Linux and Windows
-  is written but has never run. The desktop app needs macOS 26 or later; on Linux the system
+- **Platforms.** Developed and used on macOS (Apple silicon) only. The CI builds the app and runs the
+  fast tests on Linux and Windows too, but without a GPU: nobody has seen the cloth fall there. The desktop app needs macOS 26 or later; on Linux the system
   webview has no WebGPU.
 - **Browsers.** WebGPU is required (recent Chrome, Edge or Safari); there is no WebGL fallback.
 - **Cloth.** The fabrics are presets, not measured cloth; canvas and wool fall almost alike. After

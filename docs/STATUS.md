@@ -49,7 +49,7 @@ Cloth on the body:
 
 Platforms:
 
-- The CI for Linux and Windows is written and has never run. The pinned bytes of the PDFs
+- The CI runs the fast tests on Linux, Windows and macOS, without a GPU. The pinned bytes of the PDFs
   (`crates/mou-core/tests/pdf_bytes.rs`) are known to hold only on one family of CPU and libm.
 - Desktop: macOS 26 or later. On Linux the system webview has no WebGPU. Opening a project by
   double click is not done.

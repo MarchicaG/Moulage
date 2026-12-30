@@ -166,6 +166,7 @@ fn every_no_has_a_way_out() {
     for path in paths {
         let json = std::fs::read_to_string(&path).expect("a garment");
         let name = path.strip_prefix(&root).expect("inside").display();
+        let name = name.to_string().replace('\\', "/");
         for size in SIZES {
             for kind in [None, Some(CentreKind::Seam), Some(CentreKind::Fold)] {
                 let mut engine = garment(&json, size);

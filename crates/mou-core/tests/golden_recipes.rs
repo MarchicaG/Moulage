@@ -6,6 +6,8 @@
 // Settings of the document are compared exactly: they are written, not computed.
 #![allow(clippy::float_cmp)]
 
+#[path = "common/last_digits.rs"]
+mod last_digits;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -603,8 +605,9 @@ fn the_bodice_with_a_sleeve_is_what_the_recipe_writes() {
         let text =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let s = build_sleeve(puffed);
-        assert!(
-            document_json(s.engine.document()) == text,
+        let apart = last_digits::differs(&document_json(s.engine.document()), &text);
+        assert_eq!(
+            apart, None,
             "tests/golden/{SLEEVE_GOLDEN_DIR}/{file} differs from the recipe; \
              run `cargo run -p mou-core --release --example make_golden`"
         );

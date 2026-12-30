@@ -14,6 +14,8 @@
 #[cfg(feature = "gpu")]
 #[path = "common/drape_app.rs"]
 mod drape_app;
+#[path = "common/last_digits.rs"]
+mod last_digits;
 #[allow(dead_code)]
 #[path = "common/leg_shape.rs"]
 mod leg_shape;
@@ -83,8 +85,9 @@ fn settle(e: &mut Engine) {
 fn check_file(e: &Engine, dir: &str) {
     let path = golden_dir().join(dir).join("project.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    assert!(
-        document_json(e.document()) == text,
+    let apart = last_digits::differs(&document_json(e.document()), &text);
+    assert_eq!(
+        apart, None,
         "tests/golden/{dir}/project.json differs from the recipe; \
          run `cargo run -p mou-core --release --example make_garments`"
     );
