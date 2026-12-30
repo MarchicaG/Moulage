@@ -8,4 +8,4 @@
 - [ ] The reference garments in `tests/golden/` did not change, or the change is explained
 - [ ] One subject; small commits in English
 
-- [ ] I have read [CLA.md](../CLA.md) and agree to it for this contribution, which is my own work
+- [ ] I have read [CLA.md](https://github.com/MarchicaG/Moulage/blob/main/CLA.md) and agree to it for this contribution, which is my own work
