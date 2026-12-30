@@ -231,14 +231,17 @@ fn sizes_with_another_number_of_parts_nest() {
         whole_cover(&said, "C Cinturino con Pezzo 1 e Pezzo 2: 1792,3 mm");
         // At 38 the joint of the two parts is on the other side: a drawing of its own. The two sides
         // are as good as each other, and the last digits of a length choose: with another CPU or
-        // libm it is 44 that stands alone.
-        let mut drawn = vec![(3, "taglie 46, 48, 50, 52 e 54")];
+        // libm it is 44 that stands alone, or none.
         let mac = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-        if mac || said.contains("taglie 40, 42 e 44:") {
-            drawn.extend([(2, "taglie 40, 42 e 44"), (2, "taglia 38")]);
+        let two: &[&str] = if mac || said.contains("taglie 40, 42 e 44:") {
+            &["taglie 40, 42 e 44", "taglia 38"]
+        } else if said.contains("taglie 38, 40 e 42:") {
+            &["taglie 38, 40 e 42", "taglia 44"]
         } else {
-            drawn.extend([(2, "taglie 38, 40 e 42"), (2, "taglia 44")]);
-        }
+            &["taglie 38, 40, 42 e 44"]
+        };
+        let mut drawn = vec![(3, "taglie 46, 48, 50, 52 e 54")];
+        drawn.extend(two.iter().map(|label| (2, *label)));
         for (count, label) in drawn {
             for part in 1..=count {
                 let piece = format!("Cinturino {part} di {count}, {label}: tagliare 1");

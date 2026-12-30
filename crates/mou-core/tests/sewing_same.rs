@@ -12,10 +12,13 @@
 #[path = "common/collared.rs"]
 #[allow(dead_code, reason = "shared by the tests of the collars")]
 mod collared;
+#[path = "common/documents.rs"]
+mod documents;
 #[path = "common/pdf_read.rs"]
 mod pdf_read;
 
 use collared::shirt;
+use documents::documents;
 use mou_core::{
     ClosurePlace, Command, CurveId, Edit, Engine, FlounceSpec, GestureId, Lang, Mode, Paper,
     SewingStepKind, SewingStepView, Slit,
@@ -24,29 +27,6 @@ use mou_io::lang::list;
 use mou_pattern::seams::letters;
 
 const SIZES: [u32; 3] = [38, 44, 54];
-
-/// The documents of `tests/golden` (the examples among them) and the example kept in the app.
-fn documents() -> Vec<(String, String)> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut paths = vec![root.join("apps/web/src/core/abito-tasche.json")];
-    for dir in std::fs::read_dir(root.join("tests/golden")).expect("the golden garments") {
-        let dir = dir.expect("a directory").path();
-        let files = ["project.json", "esempio.json", "tracciata.json"];
-        paths.extend(
-            files
-                .map(|f| dir.join(f))
-                .into_iter()
-                .filter(|p| p.exists()),
-        );
-    }
-    paths.sort();
-    let read = |path: &std::path::PathBuf| {
-        let json = std::fs::read_to_string(path).expect("a document");
-        let name = path.strip_prefix(&root).expect("inside").display();
-        (name.to_string(), json)
-    };
-    paths.iter().map(read).collect()
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum With {
