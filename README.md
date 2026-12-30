@@ -34,8 +34,8 @@ Be warned before you cut good fabric.
   `docs/STATUS.md`. If you sew one, please tell us what happened: it is the most useful
   contribution there is.
 - **Platforms.** Developed and used on macOS (Apple silicon) only. The CI builds the app and runs the
-  fast tests on Linux and Windows too, but without a GPU: nobody has seen the cloth fall there. The desktop app needs macOS 26 or later; on Linux the system
-  webview has no WebGPU.
+  fast tests on Linux and Windows too, but without a GPU: nobody has seen the cloth
+  fall there. The desktop app needs macOS 26 or later; on Linux the system webview has no WebGPU.
 - **Browsers.** WebGPU is required (recent Chrome, Edge or Safari); there is no WebGL fallback.
 - **Cloth.** The fabrics are presets, not measured cloth; canvas and wool fall almost alike. After
   many tugs a skirt panel can stay crossed (about 1 time in 100). No linings or layered garments.
@@ -50,25 +50,35 @@ Be warned before you cut good fabric.
 
 You need:
 
+- git, and a C compiler and linker for Rust: `xcode-select --install` on macOS, `build-essential`
+  on Debian or Ubuntu, the "Desktop development with C++" workload of the
+  [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) on Windows;
 - Rust through [rustup](https://rustup.rs): the toolchain and the `wasm32-unknown-unknown` target
   are installed by `rust-toolchain.toml` on the first `cargo` command;
-- Node.js 22 or later, with npm;
+- [Node.js](https://nodejs.org) 22.12 or later (an even version), with npm;
 - `wasm-bindgen-cli`, exactly the version the workspace uses:
-  `cargo install wasm-bindgen-cli --version 0.2.130 --locked`;
+  `cargo install wasm-bindgen-cli --version 0.2.130 --locked` (it compiles for a few minutes);
 - `wasm-opt` from [binaryen](https://github.com/WebAssembly/binaryen/releases) on your `PATH`
-  (developed with version 133; `brew install binaryen` on macOS);
-- a GPU with Metal, Vulkan or DX12.
+  (developed with version 133; `brew install binaryen` on macOS). Without it the build only warns,
+  and the module is bigger and slower;
+- a GPU with Metal, Vulkan or DX12, and a browser with WebGPU. On Linux, Chrome may need it switched
+  on in `chrome://flags`;
+- about 1 GB of free disk for this build; the full tests need several more.
 
-Then, from the root of the repository:
+Then:
 
 ```
+git clone https://github.com/MarchicaG/Moulage
+cd Moulage
 npm --prefix apps/web ci
 npm --prefix apps/web run build
 npm --prefix apps/web run preview
 ```
 
 Open <http://localhost:4173>. The first build compiles the core to WebAssembly and takes a few
-minutes. To start from a finished garment, open <http://localhost:4173/?example=camicia>.
+minutes, with nothing printed while it does; `preview` keeps running until you press Ctrl+C. The app
+opens with three choices: "Guide me to a skirt" is the shortest way to a first PDF. To start from a
+finished garment, open <http://localhost:4173/?example=camicia>.
 
 For development, `npm --prefix apps/web run build:wasm` once (and again after a change to the
 Rust code), then `npm --prefix apps/web run dev` and open <http://localhost:5173>.
@@ -83,6 +93,8 @@ cd apps/desktop
 cargo tauri build --no-bundle
 ./src-tauri/target/release/mou-desktop
 ```
+
+On Windows the program is `src-tauri\target\release\mou-desktop.exe`.
 
 On Linux install the packages listed in `.github/workflows/ci.yml` first. More in
 `apps/desktop/README.md`.
