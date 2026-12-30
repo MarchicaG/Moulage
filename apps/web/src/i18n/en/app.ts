@@ -2,7 +2,7 @@ import type { app as it } from '../it/app';
 
 /** The top bar, the modes and the views. */
 export const app: typeof it = {
-  appTitle: 'Moulage digitale',
+  appTitle: 'Moulage',
   loading: 'Starting…',
   undo: 'Undo',
   redo: 'Redo',
