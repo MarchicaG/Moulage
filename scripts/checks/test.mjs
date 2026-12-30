@@ -30,7 +30,10 @@ const SLOW = new Set([
   'lines_offscreen',
 ]);
 
-const env = { MOU_REQUIRE_GPU: '1' };
+// On a hosted runner (`--ci`) there is no GPU but a software one, too slow for the falls of the cloth: one
+// run took the machine down after an hour. There the GPU tests skip themselves: natively, `webgpu` is a
+// backend without adapters. Everywhere else a missing GPU is a failure.
+const env = process.argv.includes('--ci') ? { WGPU_BACKEND: 'webgpu' } : { MOU_REQUIRE_GPU: '1' };
 
 // Test binaries are built once (`cargo test --no-run`) and run by this script: a pool of workers runs
 // them concurrently, then the SERIAL lane runs alone, one binary at a time, with the machine quiet.

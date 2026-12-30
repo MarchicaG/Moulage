@@ -96,7 +96,8 @@ describe('piece paths', () => {
       ms = Math.min(ms, performance.now() - t0);
     }
     console.log(`buildPiecePaths 20x500: ${ms.toFixed(2)} ms`);
-    expect(ms).toBeLessThan(4);
+    // The budget is for the machine of a user; a shared CI runner is about three times slower.
+    expect(ms).toBeLessThan(process.env['CI'] ? 12 : 4);
   });
 });
 

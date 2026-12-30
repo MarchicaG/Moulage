@@ -27,7 +27,8 @@ if command -v sha256sum >/dev/null; then
 else
   echo "${sha}  $dest/$archive" | shasum -a 256 -c -
 fi
-tar -xzf "$dest/$archive" -C "$dest"
+# Relative names: on Windows GNU tar takes the "D:" of an absolute path for a remote host.
+(cd "$dest" && tar -xzf "$archive")
 bin="$dest/binaryen-${VERSION}/bin"
 if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -w "$bin"); fi
 echo "$bin" >> "$GITHUB_PATH"

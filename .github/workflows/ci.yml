@@ -16,6 +16,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # No debug information: hundreds of test binaries with it fill the disk of a hosted runner.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
   native:
@@ -38,7 +40,8 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: node scripts/check.mjs --ci --only=fmt,policy,clippy,test,typegen
+      # The fast tests, and none that needs a GPU: the full run is `node scripts/check.mjs` on a real machine.
+      - run: node scripts/check.mjs --ci --quick --only=fmt,policy,clippy,test,typegen
 
   wasm-web:
     runs-on: ubuntu-latest
