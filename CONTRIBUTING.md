@@ -37,6 +37,9 @@ node scripts/check.mjs           # everything: add the slow tests, web build, e2
 node scripts/check.mjs --only=fmt,clippy
 ```
 
+The first run compiles everything: `--quick` took 27 minutes on a busy laptop limited to four build
+jobs, and prints only the name of each step. The `target` folder grows past 7 GB.
+
 The `e2e` step drives an installed Google Chrome; the `desktop` step needs `tauri-cli` (see the README).
 
 Before you open a pull request, at least these must pass:
