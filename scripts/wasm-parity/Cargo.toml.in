@@ -1,0 +1,19 @@
+# Copied by scripts/wasm-parity.mjs to target/wasm-parity/crate/ with the path of the repository.
+# Its own workspace, so that it needs nothing of the root one; the lock file is the root's.
+[package]
+name = "mou-wasm-parity"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mou-core = { path = "@ROOT@/crates/mou-core", default-features = false }
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

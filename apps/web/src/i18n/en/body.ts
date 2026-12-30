@@ -1,0 +1,68 @@
+import type { body as it } from '../it/body';
+
+/** The body panel: size, measurements, dress form, ease, the garment worn. */
+export const body: typeof it = {
+  bodyTitle: 'Body',
+  sizes: 'Size (IT)',
+  measurements: 'Measurements',
+  form: 'Dress form',
+  formHelp: {
+    on: 'Draw and lay out as on a dress form: the fabric passes over the hollows of the body.',
+    off: 'Off: lines and pattern follow the skin, hollows included.',
+  },
+  worn: {
+    title: 'On the body',
+    redrape: 'Put it on again',
+    pullHint: 'Drag the fabric to pull it.',
+    pullHintTouch: 'Press and hold the fabric, then drag to pull it.',
+    fabricsLabel: 'Fabric',
+    fabrics: [
+      { key: 'tela', name: 'Calico' },
+      { key: 'jeans', name: 'Denim' },
+      { key: 'seta', name: 'Silk' },
+      { key: 'jersey', name: 'Jersey' },
+      { key: 'lana', name: 'Wool' },
+    ],
+    state: { preparing: 'getting ready', falling: 'falling', still: 'settled' },
+    unavailable: {
+      noPieces: 'Nothing to put on yet: draw the lines in Lines, then tap an area in Pieces, or open an example.',
+      notSewn: 'The pattern cannot be sewn: a seam stays open. Check in Pattern that no piece is missing, or undo the last change.',
+      notMeshed: 'A piece has an edge that is too short or that touches itself: move the line near it.',
+      notBuilt: 'This garment cannot be prepared to try it on: divide the largest piece with a line, or undo the last change.',
+      notPlaced: 'A piece does not lie on the body: move one of its lines, or undo the last change.',
+      deviceLimits: 'This device cannot show the garment on the body: everything else works.',
+      tooBig: 'This garment is too big to show on the body: make it shorter or narrower.',
+      deviceLost: 'The graphics card stopped: try again.',
+      unstable: 'This garment cannot settle on the body: tap “Put it on again” or move a line.',
+      fellOff: 'The garment does not stay up: it slides off the body.',
+    },
+    fellOffMirror: 'Turn on Mirror to try it on.',
+  },
+  ease: {
+    title: 'Fit',
+    help: 'How loose the garment is on the body.',
+    slider: 'Ease in millimetres',
+    presets: [
+      { name: 'Close', mm: 0 },
+      { name: 'Regular', mm: 5 },
+      { name: 'Roomy', mm: 10 },
+      { name: 'Loose', mm: 20 },
+    ],
+    none: 'The garment lies on the body, with no ease.',
+    at: ['at the bust', 'at the waist', 'at the hips'],
+    waistHeld: 'It stays close at the waist, so that the garment stays up.',
+    bustHeld: 'It stays close at the bust, so that the garment stays up.',
+  },
+  measureLimit: { min: (cm) => `${cm} is the least it can be`, max: (cm) => `${cm} is the most it can be` },
+  notReached: 'Cannot be reached, got',
+  measurement: {
+    height: 'Height',
+    bust: 'Bust',
+    underbust: 'Underbust',
+    waist: 'Waist',
+    hips: 'Hips',
+    shoulders: 'Shoulders',
+    armLength: 'Arm length',
+    rise: 'Rise',
+  },
+};

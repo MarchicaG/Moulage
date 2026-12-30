@@ -1,0 +1,115 @@
+{
+  "sizes": {
+    "38": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 148436.6,
+          "note": "snug",
+          "edgesMm": [
+            614.53,
+            325.19,
+            625.34,
+            147.73
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 142867.2,
+          "note": null,
+          "edgesMm": [
+            83.89,
+            182.02,
+            182.02,
+            68.62,
+            625.34,
+            305.0,
+            627.19
+          ]
+        }
+      ],
+      "seams": 3,
+      "seamDiffMm": [
+        0.003,
+        -0.0,
+        0.0
+      ],
+      "sheetsA4": 10,
+      "sheetsA0": 1
+    },
+    "44": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 165375.2,
+          "note": null,
+          "edgesMm": [
+            615.89,
+            349.8,
+            619.88,
+            179.37
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 173822.6,
+          "note": null,
+          "edgesMm": [
+            96.11,
+            180.0,
+            180.0,
+            84.89,
+            619.87,
+            398.22,
+            626.55
+          ]
+        }
+      ],
+      "seams": 3,
+      "seamDiffMm": [
+        0.003,
+        0.003,
+        0.0
+      ],
+      "sheetsA4": 12,
+      "sheetsA0": 1
+    },
+    "54": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 196418.0,
+          "note": "snug",
+          "edgesMm": [
+            622.72,
+            389.84,
+            621.15,
+            231.1
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 215180.2,
+          "note": null,
+          "edgesMm": [
+            124.47,
+            177.96,
+            178.0,
+            115.22,
+            621.15,
+            492.42,
+            620.56
+          ]
+        }
+      ],
+      "seams": 3,
+      "seamDiffMm": [
+        -0.0,
+        0.045,
+        0.0
+      ],
+      "sheetsA4": 15,
+      "sheetsA0": 1
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "repo": "makehumancommunity/makehuman",
+  "commit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "files": {
+    "LICENSE.md": {
+      "sha256": "edd99571ca62698f78c943fd4fffb159a413c315fa0d4819d3cec5cadaf8b4f1",
+      "bytes": 3598
+    },
+    "makehuman/data/3dobjs/base.obj": {
+      "sha256": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+      "bytes": 1749303
+    },
+    "makehuman/data/targets/macrodetails/african-female-young.target": {
+      "sha256": "92d61eeb3c164b421fd5a7c3537ee45e7e1a51de4d49bf312e19c3df2be1d8fc",
+      "bytes": 411735
+    },
+    "makehuman/data/targets/macrodetails/asian-female-young.target": {
+      "sha256": "095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb",
+      "bytes": 435553
+    },
+    "makehuman/data/targets/macrodetails/caucasian-female-young.target": {
+      "sha256": "118379f6e8ba9266247fdb8788a20e1df40a239f97ced0b9905bcbcc74f6e820",
+      "bytes": 420559
+    },
+    "makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-minweight.target": {
+      "sha256": "e53a4afc87ac2703460a59e8290b1111478aeee5c02ece6735328c1f8c62eb63",
+      "bytes": 147131
+    },
+    "makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-maxweight.target": {
+      "sha256": "3648e7f9b34d947726161b563b90ba92b29860bac4c4f82aea3cec37bad2bb4e",
+      "bytes": 124481
+    },
+    "makehuman/data/targets/macrodetails/height/female-young-averagemuscle-averageweight-minheight.target": {
+      "sha256": "375857dff927f67da53786fc5ac0545c473f4959e3b326727b6b91f49ebdd2e3",
+      "bytes": 444394
+    },
+    "makehuman/data/targets/macrodetails/height/female-young-averagemuscle-averageweight-maxheight.target": {
+      "sha256": "3baacc70187410ebba2b62c56a53775266ab859b7844d47e658d36ee78493621",
+      "bytes": 420920
+    },
+    "makehuman/data/targets/breast/female-young-averagemuscle-averageweight-mincup-averagefirmness.target": {
+      "sha256": "65e4ca16353f6c0e23b420cf5d9b31d8993943b76e6cd3a6961943371dd6bc2f",
+      "bytes": 12019
+    },
+    "makehuman/data/targets/breast/female-young-averagemuscle-averageweight-maxcup-averagefirmness.target": {
+      "sha256": "b5aaa1595cf4efcee69022fc60034d93ab6f6fc473e6f8e162e5526803b074bf",
+      "bytes": 15334
+    },
+    "makehuman/data/targets/measure/measure-bust-circ-decr.target": {
+      "sha256": "3d4c9f8c7d084e4d6c35ffc3a798bc35bdbe80fd56929d03e0c6f1b31ec5c736",
+      "bytes": 34643
+    },
+    "makehuman/data/targets/measure/measure-bust-circ-incr.target": {
+      "sha256": "46394c7f9cdfac31654f14950b57bbfb874c9a2fa68e48c9cc3e7bba619b75f4",
+      "bytes": 40556
+    },
+    "makehuman/data/targets/measure/measure-underbust-circ-decr.target": {
+      "sha256": "94c7a07cf0b71a2a5f6e369ba9bf10e1e30ac2ef93596567f16178623867c186",
+      "bytes": 39087
+    },
+    "makehuman/data/targets/measure/measure-underbust-circ-incr.target": {
+      "sha256": "aa6a8fa8385b127ac000b227e64c80dd97e09640bec69728636a23aa21d6cfdf",
+      "bytes": 40408
+    },
+    "makehuman/data/targets/measure/measure-waist-circ-decr.target": {
+      "sha256": "6a976bd7819fa037a290b381bb3e04dfd04220dddeac194c476472295d2baba8",
+      "bytes": 27663
+    },
+    "makehuman/data/targets/measure/measure-waist-circ-incr.target": {
+      "sha256": "4949212ec9a5e227b177a029ee42b0be3fd3b273a211bc91c6f4d4dbf0334856",
+      "bytes": 27682
+    },
+    "makehuman/data/targets/measure/measure-hips-circ-decr.target": {
+      "sha256": "8a98e80047ab89148d60067aad3b452ce715eadcaf7a1e28402140dd1ac8fb11",
+      "bytes": 25872
+    },
+    "makehuman/data/targets/measure/measure-hips-circ-incr.target": {
+      "sha256": "e4294db231dd3283680e6be4b9d3d8d81aa7c575a32f937f8d0751b1ec3d6512",
+      "bytes": 26447
+    },
+    "makehuman/data/targets/measure/measure-shoulder-dist-decr.target": {
+      "sha256": "15034d390da69ce7a3e46dfee0e248d0649bf6fc0bfec575b4cacf48b7a1ba5a",
+      "bytes": 88046
+    },
+    "makehuman/data/targets/measure/measure-shoulder-dist-incr.target": {
+      "sha256": "af7394300c91d64fb0b032377aae72e546c778d1d5c00daed88858c04ee9150b",
+      "bytes": 82836
+    },
+    "makehuman/data/targets/measure/measure-upperarm-length-decr.target": {
+      "sha256": "abe56f2b05ed531af994f50549730183bbc00b868ddc96aceb296ab997fbea44",
+      "bytes": 88564
+    },
+    "makehuman/data/targets/measure/measure-upperarm-length-incr.target": {
+      "sha256": "274fef021ec84e4f646e82aa1df39fe9cc781fc872f0159ee815a04f970248a9",
+      "bytes": 93539
+    },
+    "makehuman/data/targets/measure/measure-lowerarm-length-decr.target": {
+      "sha256": "87287a1546234e55b7081192659a335af0ac0ff88bdebb732577352a088d87fa",
+      "bytes": 92768
+    },
+    "makehuman/data/targets/measure/measure-lowerarm-length-incr.target": {
+      "sha256": "6a5c5d34fbc5051f75d6c3511911f7542da96b8ae9cdbcbccf346411a9bf1afb",
+      "bytes": 89495
+    },
+    "makehuman/data/targets/measure/measure-upperleg-height-decr.target": {
+      "sha256": "fb17a93a653d16b59c20c2e48eac01338e6025f5097484c5c55038213130aee5",
+      "bytes": 93265
+    },
+    "makehuman/data/targets/measure/measure-upperleg-height-incr.target": {
+      "sha256": "e532edd028160842297d4acf77ea961cb5a3016e29d6077bc35464ed6a4bd567",
+      "bytes": 107639
+    },
+    "makehuman/data/targets/measure/measure-lowerleg-height-decr.target": {
+      "sha256": "267a461a42209dc1547fba016179646d38f9148fa177867e234b6018a404e98a",
+      "bytes": 59660
+    },
+    "makehuman/data/targets/measure/measure-lowerleg-height-incr.target": {
+      "sha256": "b76887923140e6fbf91d3488f10faff33f9ad0269e614061592ba324e9384d7b",
+      "bytes": 75540
+    },
+    "makehuman/data/targets/measure/measure-napetowaist-dist-decr.target": {
+      "sha256": "967ae5d9d3a1ea82c699aeca00d1edbf6ec1393285e12af37b5016b171a1dde4",
+      "bytes": 202923
+    },
+    "makehuman/data/targets/measure/measure-napetowaist-dist-incr.target": {
+      "sha256": "3e26eb2b0a52f8ce874cfa2f307f47606f6909f8a68c7f49b50123bf1d94ecb0",
+      "bytes": 179290
+    },
+    "makehuman/data/targets/measure/measure-waisttohip-dist-decr.target": {
+      "sha256": "db2e9e593ce2b75889b456c45e44962be8d54a4ca7304fedfd8f90444ad12cb4",
+      "bytes": 195549
+    },
+    "makehuman/data/targets/measure/measure-waisttohip-dist-incr.target": {
+      "sha256": "bdea75b49dfb5ffdf4ecdddd212ba1d98e145fbf354c0e8463487f0db3f9e9ff",
+      "bytes": 188430
+    },
+    "makehuman/data/targets/measure/measure-neck-height-decr.target": {
+      "sha256": "dd7e5fc0cb52cc4b43521b6386bb2503bf46f19d469269a5b0dd0c6d217d1ed6",
+      "bytes": 74160
+    },
+    "makehuman/data/targets/measure/measure-neck-height-incr.target": {
+      "sha256": "5759b2b17604301ccd2844e66b2f814064c13b8da2559de6a0ee7109f1f20373",
+      "bytes": 68854
+    }
+  }
+}

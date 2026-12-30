@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ba2ff63f445ef92ada349737a7388bddd3957865fe52b735c35244aca8ef3dc2 # shrinks to kind = Torus(4, 8), pick = Index(10472370333512193366), s = 9.999999e-5

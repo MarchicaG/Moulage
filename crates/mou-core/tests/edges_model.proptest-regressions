@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d2f1a217dbcc4d784c28abaa8189e2d9f764570037a0389a583b99210a9d83d9 # shrinks to edits = [SetCurveDrop { curve: CurveId(0), mm: 1374.4573293164717 }]

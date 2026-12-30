@@ -1,0 +1,585 @@
+{
+  "answer": "draw",
+  "sketch": {
+    "symmetric": false,
+    "easeMm": 5,
+    "points": [
+      {
+        "id": "neckFront",
+        "at": {
+          "kind": "landmark",
+          "key": "neckFront"
+        }
+      },
+      {
+        "id": "neckBack",
+        "at": {
+          "kind": "landmark",
+          "key": "neckBack"
+        }
+      },
+      {
+        "id": "shoulder",
+        "at": {
+          "kind": "landmark",
+          "key": "shoulderL"
+        }
+      },
+      {
+        "id": "underarmL",
+        "at": {
+          "kind": "landmark",
+          "key": "underarmL"
+        }
+      },
+      {
+        "id": "underarmR",
+        "at": {
+          "kind": "landmark",
+          "key": "underarmR"
+        }
+      },
+      {
+        "id": "waistFront",
+        "at": {
+          "kind": "landmark",
+          "key": "waistFront"
+        }
+      },
+      {
+        "id": "waistSideL",
+        "at": {
+          "kind": "landmark",
+          "key": "waistSideL"
+        }
+      },
+      {
+        "id": "waistBack",
+        "at": {
+          "kind": "landmark",
+          "key": "waistBack"
+        }
+      },
+      {
+        "id": "waistSideR",
+        "at": {
+          "kind": "landmark",
+          "key": "waistSideR"
+        }
+      },
+      {
+        "id": "strap",
+        "at": {
+          "kind": "onLine",
+          "line": "shoulderLineL",
+          "from": "neckSideL",
+          "to": "shoulderL",
+          "t": 0.30000001192092896
+        }
+      },
+      {
+        "id": "necklineFront",
+        "at": {
+          "kind": "toward",
+          "from": "neckFront",
+          "to": "waistFront",
+          "along": {
+            "kind": "mm",
+            "mm": 70
+          }
+        }
+      },
+      {
+        "id": "necklineBack",
+        "at": {
+          "kind": "toward",
+          "from": "neckBack",
+          "to": "waistBack",
+          "along": {
+            "kind": "mm",
+            "mm": 90
+          }
+        }
+      },
+      {
+        "id": "frontDartL",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistFront",
+          "to": "waistSideL",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "frontDartR",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistSideR",
+          "to": "waistFront",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "backDartL",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistSideL",
+          "to": "waistBack",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "backDartR",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistBack",
+          "to": "waistSideR",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "sideDartL",
+        "at": {
+          "kind": "onLine",
+          "line": "sideL",
+          "from": "underarmL",
+          "to": "waistSideL",
+          "t": 0.25
+        }
+      },
+      {
+        "id": "sideDartR",
+        "at": {
+          "kind": "onLine",
+          "line": "sideR",
+          "from": "underarmR",
+          "to": "waistSideR",
+          "t": 0.25
+        }
+      },
+      {
+        "id": "bladeL",
+        "at": {
+          "kind": "toward",
+          "from": "neckBack",
+          "to": "underarmL",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "bladeR",
+        "at": {
+          "kind": "toward",
+          "from": "neckBack",
+          "to": "underarmR",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "hipsFront",
+        "at": {
+          "kind": "cross",
+          "a": "hips",
+          "b": "centerFront"
+        }
+      },
+      {
+        "id": "hipsSideL",
+        "at": {
+          "kind": "cross",
+          "a": "hips",
+          "b": "sideL"
+        }
+      },
+      {
+        "id": "hipsBack",
+        "at": {
+          "kind": "cross",
+          "a": "hips",
+          "b": "centerBack"
+        }
+      },
+      {
+        "id": "hipsSideR",
+        "at": {
+          "kind": "cross",
+          "a": "hips",
+          "b": "sideR"
+        }
+      },
+      {
+        "id": "hipsFrontL",
+        "at": {
+          "kind": "toward",
+          "from": "hipsFront",
+          "to": "hipsSideL",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "hipsBackL",
+        "at": {
+          "kind": "toward",
+          "from": "hipsSideL",
+          "to": "hipsBack",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "hipsBackR",
+        "at": {
+          "kind": "toward",
+          "from": "hipsBack",
+          "to": "hipsSideR",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "hipsFrontR",
+        "at": {
+          "kind": "toward",
+          "from": "hipsSideR",
+          "to": "hipsFront",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "ring0",
+        "at": {
+          "kind": "toward",
+          "from": "waistFront",
+          "to": "hipsFront",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring1",
+        "at": {
+          "kind": "toward",
+          "from": "frontDartL",
+          "to": "hipsFrontL",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring2",
+        "at": {
+          "kind": "toward",
+          "from": "waistSideL",
+          "to": "hipsSideL",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring3",
+        "at": {
+          "kind": "toward",
+          "from": "backDartL",
+          "to": "hipsBackL",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring4",
+        "at": {
+          "kind": "toward",
+          "from": "waistBack",
+          "to": "hipsBack",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring5",
+        "at": {
+          "kind": "toward",
+          "from": "backDartR",
+          "to": "hipsBackR",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring6",
+        "at": {
+          "kind": "toward",
+          "from": "waistSideR",
+          "to": "hipsSideR",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "ring7",
+        "at": {
+          "kind": "toward",
+          "from": "frontDartR",
+          "to": "hipsFrontR",
+          "along": {
+            "kind": "mm",
+            "mm": 40
+          }
+        }
+      },
+      {
+        "id": "inFront",
+        "at": {
+          "kind": "toward",
+          "from": "waistFront",
+          "to": "neckFront",
+          "along": {
+            "kind": "fraction",
+            "t": 0.4
+          }
+        }
+      },
+      {
+        "id": "inBack",
+        "at": {
+          "kind": "toward",
+          "from": "waistBack",
+          "to": "neckBack",
+          "along": {
+            "kind": "fraction",
+            "t": 0.4
+          }
+        }
+      },
+      {
+        "id": "inSkirtFront",
+        "at": {
+          "kind": "toward",
+          "from": "waistFront",
+          "to": "hipsFront",
+          "along": {
+            "kind": "mm",
+            "mm": 20
+          }
+        }
+      },
+      {
+        "id": "inSkirtBack",
+        "at": {
+          "kind": "toward",
+          "from": "waistBack",
+          "to": "hipsBack",
+          "along": {
+            "kind": "mm",
+            "mm": 20
+          }
+        }
+      }
+    ],
+    "lines": [
+      {
+        "kind": "taut",
+        "id": "shoulderSeam",
+        "through": [
+          "strap",
+          "shoulder"
+        ]
+      },
+      {
+        "kind": "trace",
+        "id": "armhole",
+        "line": "armholeL",
+        "from": null,
+        "to": null
+      },
+      {
+        "kind": "trace",
+        "id": "sideL",
+        "line": "sideL",
+        "from": "underarmL",
+        "to": "waistSideL"
+      },
+      {
+        "kind": "trace",
+        "id": "sideR",
+        "line": "sideR",
+        "from": "underarmR",
+        "to": "waistSideR"
+      },
+      {
+        "kind": "trace",
+        "id": "waist",
+        "line": "waist",
+        "from": null,
+        "to": null
+      },
+      {
+        "kind": "soft",
+        "id": "necklineF",
+        "through": [
+          "strap",
+          "necklineFront",
+          "underarmR"
+        ]
+      },
+      {
+        "kind": "soft",
+        "id": "necklineB",
+        "through": [
+          "strap",
+          "necklineBack",
+          "underarmR"
+        ]
+      },
+      {
+        "kind": "soft",
+        "id": "hem",
+        "through": [
+          "ring0",
+          "ring1",
+          "ring2",
+          "ring3",
+          "ring4",
+          "ring5",
+          "ring6",
+          "ring7",
+          "ring0"
+        ]
+      },
+      {
+        "kind": "taut",
+        "id": "skirtSideL",
+        "through": [
+          "waistSideL",
+          "ring2"
+        ]
+      },
+      {
+        "kind": "taut",
+        "id": "skirtSideR",
+        "through": [
+          "waistSideR",
+          "ring6"
+        ]
+      }
+    ],
+    "darts": [
+      {
+        "from": "frontDartL",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexL"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "frontDartR",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexR"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "sideDartL",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexL"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "sideDartR",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexR"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "backDartL",
+        "toward": {
+          "kind": "point",
+          "point": "bladeL"
+        },
+        "stopMm": 80
+      },
+      {
+        "from": "backDartR",
+        "toward": {
+          "kind": "point",
+          "point": "bladeR"
+        },
+        "stopMm": 80
+      }
+    ],
+    "pieces": [
+      {
+        "id": "front",
+        "inside": "inFront",
+        "mirrored": false
+      },
+      {
+        "id": "back",
+        "inside": "inBack",
+        "mirrored": false
+      },
+      {
+        "id": "skirtFront",
+        "inside": "inSkirtFront",
+        "mirrored": false
+      },
+      {
+        "id": "skirtBack",
+        "inside": "inSkirtBack",
+        "mirrored": false
+      }
+    ],
+    "hems": [
+      {
+        "line": "hem",
+        "to": {
+          "kind": "mm",
+          "mm": 380
+        },
+        "wheel": "half"
+      }
+    ],
+    "centres": []
+  },
+  "reason": null
+}

@@ -1,0 +1,29 @@
+[package]
+name = "mou-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+devtools-spans = ["dep:tracing-web", "dep:tracing-subscriber"]
+# The measurement-only hooks of `npm run measure:fall`, never in the product (M5-T12).
+measure = []
+
+[dependencies]
+mou-core = { path = "../mou-core" }
+mou-render.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true
+js-sys.workspace = true
+console_error_panic_hook.workspace = true
+tracing.workspace = true
+tracing-web = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+
+[lints]
+workspace = true

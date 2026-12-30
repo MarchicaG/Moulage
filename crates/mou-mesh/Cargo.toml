@@ -1,0 +1,43 @@
+[package]
+name = "mou-mesh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["body", "cut"]
+body = []
+# Curve overlay, cut mesh and regions (M2, D29); `spade` only here.
+cut = ["dep:spade"]
+# Test hooks shared with downstream crates' tests.
+test-util = []
+
+[dependencies]
+mou-math.workspace = true
+glam.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+spade = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+# Counts the allocations of the steady state (`tests/body_ease_no_alloc.rs`).
+dhat.workspace = true
+mou-mesh = { workspace = true, features = ["test-util"] }
+
+[[bench]]
+name = "mesh"
+harness = false
+
+[[bench]]
+name = "body"
+harness = false
+
+[[example]]
+name = "build_body"
+required-features = ["body"]
+
+[lints]
+workspace = true

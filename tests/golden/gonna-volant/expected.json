@@ -1,0 +1,127 @@
+{
+  "sizes": {
+    "38": {
+      "pieces": [
+        {
+          "name": "",
+          "areaMm2": 150685.2,
+          "note": "snug",
+          "edgesMm": [
+            614.5,
+            335.81,
+            625.09,
+            148.6
+          ]
+        },
+        {
+          "name": "",
+          "areaMm2": 146213.0,
+          "note": null,
+          "edgesMm": [
+            151.59,
+            625.09,
+            321.82,
+            627.19
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        -0.004,
+        0.0
+      ],
+      "flounce": {
+        "rings": 3,
+        "pair": false,
+        "radiusMm": 100.0,
+        "innerMm": 1315.25,
+        "outerMm": 1973.09,
+        "diffMm": 0.0
+      },
+      "sheetsA4": 15,
+      "sheetsA0": 1
+    },
+    "44": {
+      "pieces": [
+        {
+          "name": "",
+          "areaMm2": 166887.7,
+          "note": null,
+          "edgesMm": [
+            615.89,
+            356.94,
+            619.84,
+            179.98
+          ]
+        },
+        {
+          "name": "",
+          "areaMm2": 177986.5,
+          "note": null,
+          "edgesMm": [
+            180.3,
+            619.84,
+            418.24,
+            626.55
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        0.002,
+        0.0
+      ],
+      "flounce": {
+        "rings": 3,
+        "pair": false,
+        "radiusMm": 100.0,
+        "innerMm": 1550.36,
+        "outerMm": 2325.79,
+        "diffMm": 0.0
+      },
+      "sheetsA4": 18,
+      "sheetsA0": 1
+    },
+    "54": {
+      "pieces": [
+        {
+          "name": "",
+          "areaMm2": 198001.4,
+          "note": "snug",
+          "edgesMm": [
+            622.72,
+            397.34,
+            621.21,
+            232.54
+          ]
+        },
+        {
+          "name": "",
+          "areaMm2": 216852.3,
+          "note": "snug",
+          "edgesMm": [
+            237.81,
+            621.21,
+            498.79,
+            620.56
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        0.006,
+        0.0
+      ],
+      "flounce": {
+        "rings": 3,
+        "pair": false,
+        "radiusMm": 100.0,
+        "innerMm": 1792.26,
+        "outerMm": 2688.68,
+        "diffMm": 0.0
+      },
+      "sheetsA4": 21,
+      "sheetsA0": 2
+    }
+  }
+}

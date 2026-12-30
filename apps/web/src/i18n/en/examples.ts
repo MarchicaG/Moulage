@@ -1,0 +1,41 @@
+import type { examples as it } from '../it/examples';
+
+/** The examples. */
+export const examples: typeof it = {
+  examples: 'Examples',
+  example: {
+    gonna: 'Skirt',
+    'gonna-ruota': 'Circle skirt',
+    'gonna-volant': 'Skirt with a flounce',
+    corpetto: 'Bodice',
+    'corpetto-manica': 'Bodice with sleeves',
+    'manica-sbuffo': 'Puff sleeve',
+    'manica-lunga': 'Long sleeve',
+    pantaloni: 'Trousers',
+    'pantaloni-patta': 'Trousers with a fly',
+    tuta: 'Jumpsuit',
+    'abito-lungo': 'Long dress',
+    abito: 'Dress',
+    'abito-tasche': 'Dress with pockets',
+    'abito-volant': 'Dress with flounces',
+    camicia: 'Shirt',
+    camicetta: 'Blouse',
+    'abito-chemisier': 'Shirt dress',
+    'abito-monospalla': 'One-shoulder dress',
+  },
+  examplesStart: 'Start from an example:',
+  examplesOr: 'or open an example:',
+  replacedUnsaved: 'The garment you had was not saved: “Undo” brings it back.',
+  undoAction: 'Undo',
+  exampleRefused: 'This example does not suit these measurements{why}. Try another one.',
+  exampleRefusedWhy: {
+    tight: ': the garment would be too tight',
+    blocked: ': the garment could not be printed',
+    offBody: ': some points would fall off the body',
+    seamOff: ': the seams would not match',
+    wheelOff: ': the circle skirt is not possible',
+    unreachable: ': some points cannot be reached',
+  },
+  exampleTimedOut: 'The example is taking too long: try again in a moment.',
+  exampleOpened: 'Example opened: {name}. “Undo” brings back what you had before.',
+};

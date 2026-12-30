@@ -1,0 +1,60 @@
+name: bench
+
+# Two whole benchmark runs are heavy and, on a shared runner, noisy: they run on a pull request
+# only once a maintainer gives it the label `bench` (a contributor from a fork cannot).
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compare:
+    if: contains(github.event.pull_request.labels.*.name, 'bench')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers
+      - name: Benchmark base branch
+        run: |
+          git worktree add ../base "${{ github.event.pull_request.base.sha }}"
+          cd ../base
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo bench -p mou-benches -- --save-baseline base
+      - name: Benchmark head against base
+        run: cargo bench -p mou-benches -- --baseline base
+      - name: Fail on regression over 10%
+        shell: node {0}
+        run: |
+          const fs = require('fs'), path = require('path');
+          const bad = [];
+          const walk = (d) => {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+              const p = path.join(d, e.name);
+              if (!e.isDirectory()) continue;
+              if (e.name === 'new' && fs.existsSync(path.join(d, 'base', 'estimates.json'))) {
+                const n = JSON.parse(fs.readFileSync(path.join(p, 'estimates.json'))).median;
+                const b = JSON.parse(fs.readFileSync(path.join(d, 'base', 'estimates.json'))).median;
+                if (n.confidence_interval.lower_bound > b.point_estimate * 1.10) {
+                  bad.push(`${d}: ${b.point_estimate} -> ${n.point_estimate} ns`);
+                }
+              } else if (e.name !== 'report') walk(p);
+            }
+          };
+          walk('target/criterion');
+          if (bad.length) { console.error('Regressions over 10%:\n' + bad.join('\n')); process.exit(1); }

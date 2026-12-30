@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6bf4c7faf38a50d2f15a4568f9c995ce9f78b927e50a471e1d6879763fbd0cd1 # shrinks to stretches = [556.7416854178375, 648.5950789390782], closed = false, depth = 79.91632589973662, fullness = 2.315095962680483, sheet = DVec2(811.0, 1159.0)
+cc de54482df2e9166d020ea14850b7d1648504c43dcaf187da41178fca909b8c94 # shrinks to stretches = [855.3519450381424, 585.6953567595133], closed = false, depth = 56.426831480777764, fullness = 2.5102438817034196, sheet = DVec2(811.0, 1159.0)
+cc e4b43a8a074aada7a9c6c2428b69e90289bc70c2bb79b69f9942d802f321fd50 # shrinks to stretches = [504.74270872504945, 550.9453219099192, 594.4791452283212, 826.3961847545197], closed = false, tapered = [false, false]

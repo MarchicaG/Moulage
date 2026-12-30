@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 94f3eeddcd038b526ce56996daf85db83204a0a722f51a6b73088ee651f36f32 # shrinks to ops = [Edit { key: Bust, value: Valid(2), gesture: Some(2) }, Edit { key: Bust, value: Valid(1), gesture: Some(2) }, Edit { key: Waist, value: Valid(0), gesture: Some(2) }]
+cc f37483a009d614c169ad2c1e02104fcc5c9ceee2462d126e21bb674122e470e8 # shrinks to prefix = 47, tail = [Edit { key: Waist, value: Valid(2), gesture: None }, Edit { key: Waist, value: Valid(0), gesture: None }, Undo, Undo, Edit { key: Hips, value: Valid(2), gesture: None }, Edit { key: Waist, value: Valid(3), gesture: None }, Edit { key: Waist, value: Valid(2), gesture: None }, Edit { key: Hips, value: Valid(4), gesture: None }, Edit { key: Waist, value: Valid(1), gesture: Some(1) }, Edit { key: Hips, value: Valid(0), gesture: Some(1) }, Edit { key: Hips, value: Valid(4), gesture: Some(1) }, Edit { key: Waist, value: Valid(0), gesture: Some(1) }]
+# The two cases above were generated before `Op::Edit` gained a label and `Op::Close` was
+# added (M1-T02); their seeds now produce other inputs, so the shrunk cases are pinned in
+# `past_regressions` in `history_model.rs`.

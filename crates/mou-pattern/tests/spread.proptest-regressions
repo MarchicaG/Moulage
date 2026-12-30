@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a95a47f5a4fc4618360131f194b0a2e0e76fe1185405210b1047920598ad829e # shrinks to panel = Panel { waist: 40.0, hem: 60.0, height: 50.0, shift: 0.0, dip: 0.0, sag: 0.0, segments: [1, 1, 1], waist_dart: None, hem_dart: None, fold: false, stride: 1, drop: Some(571.0711036638166) }, ask = (12, 3.298474754389014, 1.0)

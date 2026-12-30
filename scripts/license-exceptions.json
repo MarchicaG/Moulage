@@ -1,0 +1,10 @@
+{
+  "_comment": "Crate licenses outside the allowed list (scripts/lib/licenses.mjs) that were accepted on purpose. Checked by scripts/checks/policy.mjs: under --strict anything else fails. Matched by name and exact license string, any version. See docs/DECISIONS.md, 'Dipendenze MPL-2.0 nel guscio desktop'.",
+  "exceptions": [
+    { "name": "cssparser", "license": "MPL-2.0", "reason": "transitive dependency of Tauri/wry, file-level copyleft, unmodified; desktop shell only" },
+    { "name": "cssparser-macros", "license": "MPL-2.0", "reason": "transitive dependency of Tauri/wry, file-level copyleft, unmodified; desktop shell only" },
+    { "name": "dtoa-short", "license": "MPL-2.0", "reason": "transitive dependency of Tauri/wry, file-level copyleft, unmodified; desktop shell only" },
+    { "name": "option-ext", "license": "MPL-2.0", "reason": "transitive dependency of Tauri/wry, file-level copyleft, unmodified; desktop shell only" },
+    { "name": "selectors", "license": "MPL-2.0", "reason": "transitive dependency of Tauri/wry, file-level copyleft, unmodified; desktop shell only" }
+  ]
+}

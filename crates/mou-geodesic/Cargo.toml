@@ -1,0 +1,35 @@
+[package]
+name = "mou-geodesic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mou-math.workspace = true
+mou-mesh = { workspace = true, default-features = false }
+glam.workspace = true
+robust.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+# `body` for the tests on the body at the sizes of the table (tests/curve_folds.rs).
+mou-mesh = { workspace = true, default-features = false, features = ["test-util", "body"] }
+# The nodes of the golden garments (tests/curve_fair.rs).
+serde_json.workspace = true
+
+[[bench]]
+name = "geodesic"
+harness = false
+
+# `body/place_point` (M6-T03): on the real body, so with `mou-mesh/body` of the
+# dev-dependencies.
+[[bench]]
+name = "place"
+harness = false
+
+[lints]
+workspace = true

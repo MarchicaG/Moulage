@@ -1,0 +1,31 @@
+[package]
+name = "mou-pattern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mou-math.workspace = true
+mou-mesh.workspace = true
+faer.workspace = true
+i_overlay.workspace = true
+glam.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# The test shapes (sphere, torus, plane, cube) for the tests of the piece mesh.
+mou-mesh = { workspace = true, features = ["test-util"] }
+mou-geodesic.workspace = true
+proptest.workspace = true
+criterion.workspace = true
+# Counts the blocks allocated by an opening to a fan (tests/spread_fan_no_alloc.rs).
+dhat.workspace = true
+
+[[bench]]
+name = "pattern"
+harness = false
+
+[lints]
+workspace = true

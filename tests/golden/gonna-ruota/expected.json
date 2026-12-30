@@ -1,0 +1,103 @@
+{
+  "sizes": {
+    "38": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 194782.2,
+          "note": null,
+          "edgesMm": [
+            540.27,
+            572.73,
+            541.61,
+            147.73
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 197719.2,
+          "note": null,
+          "edgesMm": [
+            152.52,
+            541.61,
+            578.04,
+            540.0
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        0.0,
+        0.0
+      ],
+      "sheetsA4": 14,
+      "sheetsA0": 1
+    },
+    "44": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 211189.2,
+          "note": null,
+          "edgesMm": [
+            540.15,
+            603.2,
+            540.0,
+            179.37
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 211728.0,
+          "note": null,
+          "edgesMm": [
+            181.03,
+            540.0,
+            604.37,
+            540.0
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        -0.002,
+        0.0
+      ],
+      "sheetsA4": 15,
+      "sheetsA0": 1
+    },
+    "54": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 239370.3,
+          "note": null,
+          "edgesMm": [
+            540.96,
+            655.49,
+            541.92,
+            231.1
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 242313.9,
+          "note": null,
+          "edgesMm": [
+            239.85,
+            541.92,
+            661.7,
+            540.23
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        -0.0,
+        0.0
+      ],
+      "sheetsA4": 17,
+      "sheetsA0": 1
+    }
+  }
+}

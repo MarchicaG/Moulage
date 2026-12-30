@@ -1,0 +1,34 @@
+{
+  "name": "mou-web",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build:wasm": "node ../../scripts/build-wasm.mjs",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run build:wasm && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "preview:lan": "MOU_HTTPS=1 vite preview --host",
+    "e2e": "playwright test",
+    "screenshots": "MOU_SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
+    "measure:fall": "MOU_MEASURE=1 MOU_MEASURE_FALL=1 playwright test e2e/fallMeasure.spec.ts"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-basic-ssl": "2.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

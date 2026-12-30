@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 43afa6ace52fccc4d18fc86f1f753c6a061b8b931059a18351d3e61ab4359a47 # shrinks to shape = Rough { corners: [(0.5363004449449316, 145.98981863605928), (0.20108021178686944, 132.1527624311403), (0.7022316640016302, 20.0)], counts: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], step: 10.0, grain: 0.0, whole: false }
+cc 4171fe17d5874320c0a04dca8b4991d1874af9835a1c17667893033adcbb9275 # shrinks to points = [(32, 22), (36, 18), (34, 20), (0, 0)], counts = [4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], scale = 10.023206361244418, step = 10.0
+cc 8c18bd22f4e8b4d0b0ca35c6651ac55a35d70af98084a208921a6a06537824d6 # shrinks to points = [(5, 1), (27, 3), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (38, 4)], counts = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], scale = 10.546626567311359, step = 10.0
+cc 01992162661af9f6fbf0ddd1250d1a95a3577b8c2c50393e9a7c51ee1ebed5b8 # a_smooth_outline_is_meshed_well: a circle of radius 60 mm with two cuts 0.05 mm apart, smallest angle 5.6 degrees
+cc eb2900a4ce9a576e8e55fbba7f53d5033a6c6537bba9bd4344246f20a27de0ce # shrinks to points = [(26, 0), (0, 30), (0, 31)], counts = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], scale = 10.0, step = 10.0

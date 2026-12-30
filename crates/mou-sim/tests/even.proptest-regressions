@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1bb6a085dcbf0d2661cdcd56fb5a05142037691aaca0d72969bd3daad66e5b4d # shrinks to half = [362.29679216292413, 380.715292358801, 369.5680629080758], seam = false, depth_mm = 137.12263774471805, fullness = 1.886891190842477
+cc bae2aa21d6942e040a8ab4d61eb5a01c64500f33520f27d9e1413459a3fbb678 # shrinks to half = [237.31613618269193, 328.59296284206965, 203.33833333368514], seam = true, depth_mm = 55.09054593787338, fullness = 1.7250130833695667
+cc 81fbaa544f689d7322dfd3903d50edcc1a983580d7c45fef7bf9ba31b74aeb78 # shrinks to half = [154.95845311537167, 312.6509781183707, 129.38942927237753], seam = false, depth_mm = 130.98500409745975, fullness = 1.7427224492141455

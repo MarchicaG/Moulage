@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: core events and the file commands of the shell; no plugin command, no free file system access",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-file-save",
+    "allow-file-open",
+    "allow-file-stamp",
+    "allow-file-relink"
+  ]
+}

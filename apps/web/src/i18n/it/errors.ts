@@ -1,0 +1,53 @@
+import type { GpuStatus, InitFailureKind, RejectReason } from '../../generated';
+
+/** Errors, refusals and the development overlay. */
+export const errors = {
+  devInteraction: 'Interazione',
+  perfOverlay: 'Tempi di disegno',
+  frameCpu: 'CPU',
+  noGpuTimers: 'Tempi GPU non disponibili',
+  secureContext: 'contesto sicuro',
+  insecureContext: 'contesto non sicuro',
+  revision: 'rev.',
+  historyRepaired: 'La cronologia è stata riparata.',
+  gpuErrorTitle: 'Errore della GPU',
+  gpuError: {
+    ok: '',
+    deviceLost: 'La scheda grafica si è fermata (succede, per esempio, quando la scheda del browser resta in secondo piano). Ricarica la pagina per ripartire.',
+    surfaceLost: 'Lo schermo di disegno non è più utilizzabile. Ricarica la pagina per ripartire.',
+  } satisfies Record<GpuStatus, string>,
+  gpuErrorFrame: 'Il disegno si è interrotto per un errore inatteso. Ricarica la pagina per ripartire.',
+  reload: 'Ricarica',
+  errorTitle: 'Errore',
+  errorReason: 'Il core si è fermato per un errore inatteso. Ricarica la pagina.',
+  rejectReason: {
+    malformed: 'Comando non valido.',
+    outOfRange: 'Valore fuori dai limiti.',
+    notFinite: 'Valore non valido.',
+    nothingToUndo: 'Niente da annullare.',
+    nothingToRedo: 'Niente da ripetere.',
+    unknownId: 'La linea, il punto o il pezzo non esiste più.',
+    idInUse: 'Il punto è ancora usato da una linea.',
+    invalidCurve: 'La linea non può passare due volte dallo stesso punto.',
+    invalidAnchor: 'Il punto non è sul corpo.',
+    offBody: 'Parti da un punto sul corpo.',
+    invalidName: 'Il nome può avere al massimo 40 caratteri, senza a capo.',
+    notWearable: 'Questa zona arriva alla testa, alle mani o ai piedi: manca una linea, o una si ferma prima dell\'altra. In Linee, tracciala, oppure toccala e poi trascina la sua estremità fin sull\'altra linea.',
+    invalidDocument: 'Il capo non si può aprire: il file non è valido.',
+    notPrintable: 'Il cartamodello non si può ancora stampare.',
+    rightSide: 'Lo Specchio lavora su mezzo capo: togli prima le linee sul lato destro o a cavallo del centro.',
+    overlapsLine: "Qui c'è già una linea: Ricalca non ne mette un'altra sopra.",
+    sizesNotPrintable: 'Una delle taglie scelte non si può ancora stampare.',
+    oneFlounce: "Il capo ha già un volant: togli prima quello.",
+    noFly: "Qui la patta non ci sta: serve un centro davanti che scende dritto dalla vita, con posto accanto e un'apertura tra 10 e 20 cm.",
+  } satisfies Record<RejectReason, string>,
+  noGpuTitle: 'WebGPU non disponibile',
+  noWebGpuReason: 'Questo browser non supporta WebGPU. Usa una versione recente di Chrome, Edge o Safari.',
+  insecureContextReason:
+    'La pagina non è in un contesto sicuro: WebGPU funziona solo su HTTPS o su localhost.',
+  initFailure: {
+    noWebGpu: 'Questo browser non supporta WebGPU.',
+    noAdapter: 'Nessuna scheda grafica compatibile con WebGPU è stata trovata.',
+    deviceRequest: 'Non è stato possibile avviare la scheda grafica.',
+  } satisfies Record<InitFailureKind, string>,
+};

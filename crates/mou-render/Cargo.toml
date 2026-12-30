@@ -1,0 +1,29 @@
+[package]
+name = "mou-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Test hooks (`OffscreenTarget::skip_handle`); enabled only by dev-dependencies.
+test-util = []
+
+[dependencies]
+wgpu.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+png.workspace = true
+mou-math.workspace = true
+dhat.workspace = true
+
+[[example]]
+name = "snapshot"
+
+[lints]
+workspace = true

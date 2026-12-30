@@ -1,0 +1,37 @@
+[package]
+name = "mou-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mou-core = { path = "../crates/mou-core", default-features = false }
+
+# Not a member of the stable workspace: needs nightly (see docs/fuzzing.md).
+[workspace]
+
+[[bin]]
+name = "read_project"
+path = "fuzz_targets/read_project.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_answer"
+path = "fuzz_targets/parse_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plan_sketch"
+path = "fuzz_targets/plan_sketch.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,79 @@
+[package]
+name = "mou-benches"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mou-core.workspace = true
+mou-render.workspace = true
+mou-math.workspace = true
+mou-mesh.workspace = true
+mou-geodesic.workspace = true
+# The flattening of the reference bodice (`pattern/flatten_bodice_front`, M2-T18).
+mou-pattern.workspace = true
+# The PDF of the print (`io/pdf_a4`, M2-T29).
+mou-io.workspace = true
+# The mesh of a piece (`sim/mesh_piece_5k`, M4-T01).
+mou-sim.workspace = true
+criterion.workspace = true
+pollster.workspace = true
+# The recipes of the reference garments (`crates/mou-core/examples/make_golden.rs`).
+glam.workspace = true
+serde_json.workspace = true
+
+[[bench]]
+name = "core_bus"
+harness = false
+
+[[bench]]
+name = "scene"
+harness = false
+
+[[bench]]
+name = "body_real"
+harness = false
+
+[[bench]]
+name = "pattern_real"
+harness = false
+
+[[bench]]
+name = "pdf_real"
+harness = false
+
+[[bench]]
+name = "sim"
+harness = false
+
+[[bench]]
+name = "sim_sew"
+harness = false
+
+[[bench]]
+name = "sim_pack"
+harness = false
+
+[[bench]]
+name = "sim_place"
+harness = false
+
+[[bench]]
+name = "sim_sdf"
+harness = false
+
+[[bench]]
+name = "drape"
+harness = false
+
+[[bench]]
+name = "closing"
+harness = false
+
+[[bench]]
+name = "entry"
+harness = false
+
+[lints]
+workspace = true

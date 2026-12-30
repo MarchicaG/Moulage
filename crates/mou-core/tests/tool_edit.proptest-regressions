@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6dedd0c03a1e2b685268ca41451b3760517898f8edcbf6b27e7aafe606c5f69b # shrinks to gestures = [Undo]
+cc 8b9fc56552748eca7ad52a41d51fa754cd330d9e891828a384a5a2af5e0df6c7 # shrinks to steps = [Tap((0.7482401, 0.64165497)), Mode(Pattern), Line(Undo)], slow = false, crossed = false
+cc b52134a1fbb3b40eb0fc316acc2e7472a15976a23f9ebb8a466acdec22f0b1da # shrinks to steps = [Undo, Tap((0.0, 0.0)), Size(38), Nudge(7874152674214542, -12, 1)], slow = false, crossed = true, start = 9
+cc ec5579f52a08cff237d0241622c4f654e934ecdaf4dd56f8c7f9a0ead2125756 # shrinks to steps = [Mode(Pieces), Undo, Undo, Size(38)]: the areas of the regions of the cut
+cc 388a4d27485c5a1fbe1bdecfb3c21c7c1f1e5b4f6305016d65a156d23205e8a3 # shrinks to steps = [Copies(0, true)], slow = true, crossed = false, start = 4, wear = false
+cc 663e7ab3c1f8e9af45750957c243f9bba2266dd45d10312a59293695943b82bf # shrinks to steps = [Spread(6, Some(2)), Line(NodeOntoCurve { node: 7079281319907804476, curve: 13021141898359702868, at: 0.6739496 }), Line(Bend { curve: 211245617722772177, at: 0.25758982, to: (0.20499282, 0.13853943) })], slow = false, crossed = false, start = 14, wear = false
+cc c004ad4ca46758224d868b75a67237c579773454b5bdb206fb4d0cefefe13ac9 # shrinks to steps = [Spread(0, Some(2)), Fabric(3)], slow = false, crossed = false, start = 5, wear = true
+cc c11eb815112ee3311212b56069f9a6961f9fcf9edac160359d09d10360e2e960 # shrinks to steps = [Mode(Lines), Fabric(1)], slow = false, crossed = false, start = 2, wear = true

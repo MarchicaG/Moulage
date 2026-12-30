@@ -1,0 +1,603 @@
+{
+  "$defs": {
+    "Along": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "mm",
+              "type": "string"
+            },
+            "mm": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "mm"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "fraction",
+              "type": "string"
+            },
+            "t": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "t"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "AnswerKind": {
+      "enum": [
+        "draw",
+        "decline"
+      ],
+      "type": "string"
+    },
+    "CentreKind": {
+      "enum": [
+        "fold",
+        "seam",
+        "open"
+      ],
+      "type": "string"
+    },
+    "DartTarget": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/LandmarkKey"
+            },
+            "kind": {
+              "const": "landmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "point",
+              "type": "string"
+            },
+            "point": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "point"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DeclineReason": {
+      "enum": [
+        "sleeves",
+        "trousers",
+        "collar",
+        "layers",
+        "notAGarment",
+        "unclear"
+      ],
+      "type": "string"
+    },
+    "HemLevel": {
+      "enum": [
+        "knee",
+        "midCalf",
+        "ankle",
+        "floor"
+      ],
+      "type": "string"
+    },
+    "HemTo": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "level",
+              "type": "string"
+            },
+            "level": {
+              "$ref": "#/$defs/HemLevel"
+            }
+          },
+          "required": [
+            "kind",
+            "level"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "mm",
+              "type": "string"
+            },
+            "mm": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "mm"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LandmarkKey": {
+      "enum": [
+        "topOfHead",
+        "sole",
+        "crotch",
+        "bustApexL",
+        "bustApexR",
+        "neckFront",
+        "neckBack",
+        "neckSideL",
+        "neckSideR",
+        "shoulderL",
+        "shoulderR",
+        "underarmL",
+        "underarmR",
+        "elbowL",
+        "elbowR",
+        "wristL",
+        "wristR",
+        "waistFront",
+        "waistBack",
+        "waistSideL",
+        "waistSideR"
+      ],
+      "type": "string"
+    },
+    "PointAt": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/LandmarkKey"
+            },
+            "kind": {
+              "const": "landmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/LandmarkKey"
+            },
+            "kind": {
+              "const": "onLine",
+              "type": "string"
+            },
+            "line": {
+              "$ref": "#/$defs/RefLineKey"
+            },
+            "t": {
+              "type": "number"
+            },
+            "to": {
+              "$ref": "#/$defs/LandmarkKey"
+            }
+          },
+          "required": [
+            "from",
+            "kind",
+            "line",
+            "t",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "a": {
+              "$ref": "#/$defs/RefLineKey"
+            },
+            "b": {
+              "$ref": "#/$defs/RefLineKey"
+            },
+            "kind": {
+              "const": "cross",
+              "type": "string"
+            }
+          },
+          "required": [
+            "a",
+            "b",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "along": {
+              "$ref": "#/$defs/Along"
+            },
+            "from": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "toward",
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "along",
+            "from",
+            "kind",
+            "to"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RefLineKey": {
+      "enum": [
+        "centerFront",
+        "centerBack",
+        "bust",
+        "underbust",
+        "waist",
+        "hips",
+        "sideL",
+        "sideR",
+        "shoulderLineL",
+        "shoulderLineR",
+        "neckBase",
+        "armholeL",
+        "armholeR",
+        "elbowL",
+        "elbowR",
+        "wristL",
+        "wristR",
+        "kneeL",
+        "kneeR",
+        "ankleL",
+        "ankleR"
+      ],
+      "type": "string"
+    },
+    "Sketch": {
+      "additionalProperties": false,
+      "properties": {
+        "centres": {
+          "items": {
+            "$ref": "#/$defs/SketchCentre"
+          },
+          "type": "array"
+        },
+        "darts": {
+          "items": {
+            "$ref": "#/$defs/SketchDart"
+          },
+          "type": "array"
+        },
+        "easeMm": {
+          "enum": [
+            0,
+            5,
+            10,
+            20
+          ],
+          "type": "integer"
+        },
+        "hems": {
+          "items": {
+            "$ref": "#/$defs/SketchHem"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/SketchLine"
+          },
+          "type": "array"
+        },
+        "pieces": {
+          "items": {
+            "$ref": "#/$defs/SketchPiece"
+          },
+          "type": "array"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/SketchPoint"
+          },
+          "type": "array"
+        },
+        "symmetric": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "centres",
+        "darts",
+        "easeMm",
+        "hems",
+        "lines",
+        "pieces",
+        "points",
+        "symmetric"
+      ],
+      "type": "object"
+    },
+    "SketchCentre": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/CentreKind"
+        },
+        "piece": {
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/SketchSide"
+        }
+      },
+      "required": [
+        "kind",
+        "piece",
+        "side"
+      ],
+      "type": "object"
+    },
+    "SketchDart": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "stopMm": {
+          "type": "integer"
+        },
+        "toward": {
+          "$ref": "#/$defs/DartTarget"
+        }
+      },
+      "required": [
+        "from",
+        "stopMm",
+        "toward"
+      ],
+      "type": "object"
+    },
+    "SketchHem": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/HemTo"
+        },
+        "wheel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wheel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "line",
+        "to",
+        "wheel"
+      ],
+      "type": "object"
+    },
+    "SketchLine": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "soft",
+              "type": "string"
+            },
+            "through": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "through"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "taut",
+              "type": "string"
+            },
+            "through": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "through"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "trace",
+              "type": "string"
+            },
+            "line": {
+              "$ref": "#/$defs/RefLineKey"
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "from",
+            "id",
+            "kind",
+            "line",
+            "to"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SketchPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inside": {
+          "type": "string"
+        },
+        "mirrored": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "inside",
+        "mirrored"
+      ],
+      "type": "object"
+    },
+    "SketchPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/PointAt"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "id"
+      ],
+      "type": "object"
+    },
+    "SketchSide": {
+      "enum": [
+        "front",
+        "back"
+      ],
+      "type": "string"
+    },
+    "Wheel": {
+      "enum": [
+        "quarter",
+        "half",
+        "threeQuarters",
+        "full"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "answer": {
+      "$ref": "#/$defs/AnswerKind"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeclineReason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sketch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sketch"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "answer",
+    "reason",
+    "sketch"
+  ],
+  "type": "object"
+}

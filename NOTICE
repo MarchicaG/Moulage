@@ -1,0 +1,61 @@
+Moulage
+Copyright (c) 2026 Moulage contributors
+
+This file lists what Moulage ships that was made by others. The licence of Moulage itself is
+stated in README.md ("Licence").
+
+No third-party source code is copied into this repository. A build of the app, though, compiles
+third-party libraries into the WebAssembly module, the JavaScript bundle and the desktop binary,
+and carries one data file derived from another project. Whoever distributes a build must ship the
+licence texts of those libraries with it; the lists below say which.
+
+1. The body (data)
+
+   assets/body/female-v1.moubody is derived from the base mesh "hm08" and morph targets of
+   MakeHuman (https://github.com/makehumancommunity/makehuman), released under CC0 1.0 Universal
+   by the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier; original targets by
+   Manuel Bastioni). CC0 asks for no attribution; it is given with thanks. No MakeHuman source
+   code (AGPL) is used. Details: assets/body/SOURCES.md; text: assets/body/LICENSE-CC0.txt.
+
+   The mean circumferences of head, hand and heel used by the "can it be put on" check are from
+   ANSUR II (U.S. Army, Technical Report NATICK/TR-15/007), a work of the United States
+   Government in the public domain.
+
+2. Rust crates compiled into the WebAssembly module (web and desktop)
+
+   Direct dependencies: wgpu, glam, bytemuck, serde, serde_json, thiserror, tracing, robust,
+   faer, spade, i_overlay, pdf-writer, ts-rs, wasm-bindgen, wasm-bindgen-futures, js-sys,
+   web-sys, console_error_panic_hook, and what they depend on (about 110 crates;
+   `cargo tree -p mou-wasm --target wasm32-unknown-unknown -e normal` lists them).
+   All are under MIT, Apache-2.0, or both at choice, except:
+     foldhash          Zlib
+     unicode-ident     (MIT OR Apache-2.0) AND Unicode-3.0
+
+3. JavaScript packages in the bundle
+
+   react, react-dom, scheduler: MIT, Copyright (c) Meta Platforms, Inc. and affiliates.
+
+4. Rust crates compiled into the desktop shell only (apps/desktop/src-tauri)
+
+   tauri, tauri-plugin-dialog, base64, serde, serde_json and what they depend on (about 210
+   crates on macOS; `cargo tree -e normal` in that folder lists them). All are under MIT,
+   Apache-2.0, Zlib, Unlicense, 0BSD or CC0 terms, except:
+     alloc-no-stdlib, alloc-stdlib, brotli, brotli-decompressor     BSD-3-Clause (with MIT)
+     icu_* and their helpers (litemap, tinystr, writeable, yoke,
+       zerofrom, zerotrie, zerovec, potential_utf)                  Unicode-3.0
+     cssparser, cssparser-macros, selectors, dtoa-short, option-ext MPL-2.0
+   The MPL-2.0 crates are used unmodified; their source is available from crates.io under the
+   same names and versions as in apps/desktop/src-tauri/Cargo.lock.
+
+5. Fonts and icons
+
+   None is shipped. The interface uses the fonts of the system. The PDF names Helvetica and
+   Helvetica-Bold, two of the standard fonts every PDF reader supplies, and embeds no font
+   program. The app icons are a placeholder drawn by this project.
+
+6. Methods
+
+   Several algorithms follow published papers (cited where they are implemented, for example
+   least squares conformal maps, as-rigid-as-possible flattening, XPBD, quadratic bending, exact
+   geometric predicates). They are written from the papers; no code from the papers' authors or
+   from other projects is included.

@@ -1,0 +1,82 @@
+[package]
+name = "mou-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["gpu"]
+gpu = ["dep:mou-render", "mou-sim/gpu"]
+tracy = ["dep:tracing-tracy", "dep:tracing-subscriber"]
+# Test hooks (`scene::body::test_util`): an ease that is not the identity (M3-T31a).
+test-util = []
+# `JsonSchema` on the sketch types (M6-D10): enabled only by the dev-dependency on itself,
+# for the test that writes `apps/web/src/generated/sketch.schema.json`.
+schema = ["dep:schemars"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+glam.workspace = true
+mou-math.workspace = true
+# Default features: `body`, the avatar asset (M1-S1).
+mou-mesh.workspace = true
+mou-geodesic.workspace = true
+mou-pattern.workspace = true
+mou-io.workspace = true
+# The garment on the body (`scene::drape`, M4-T03); its GPU side comes with our `gpu` feature
+# (the frame loop, M4-T09).
+mou-sim.workspace = true
+mou-render = { workspace = true, optional = true }
+tracing-tracy = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+
+[dev-dependencies]
+# Its own test hooks, for the integration tests.
+# No default features: the build without `gpu` stays without it in the tests (D3, D151).
+mou-core = { path = ".", default-features = false, features = ["test-util", "schema"] }
+# The offscreen skip hook for the frame loop tests; off in every other build.
+mou-render = { workspace = true, features = ["test-util"] }
+# The positions of the garment on the GPU read back by the tests of the fall (D71, M4-T17).
+mou-sim = { workspace = true, features = ["test-util"] }
+# The hook that makes the cut refuse chosen curves, for the tests of the retry loop.
+mou-mesh = { workspace = true, features = ["test-util"] }
+proptest.workspace = true
+dhat.workspace = true
+pollster.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
+
+# Counted by dhat over the whole process: no libtest thread beside the measurement.
+[[test]]
+name = "no_alloc"
+harness = false
+
+[[test]]
+name = "app_no_alloc"
+harness = false
+required-features = ["gpu"]
+
+[[test]]
+name = "app_cloth_no_alloc"
+harness = false
+required-features = ["gpu"]
+
+[[example]]
+name = "headless"
+required-features = ["gpu"]
+
+[[example]]
+name = "snapshot"
+required-features = ["gpu"]
+
+[[example]]
+name = "make_garments"
+required-features = ["gpu"]

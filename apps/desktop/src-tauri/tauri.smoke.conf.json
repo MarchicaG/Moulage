@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "capabilities": [
+        "default",
+        {
+          "identifier": "smoke",
+          "description": "Smoke build only (cargo feature `smoke`): the commands of the smoke scripts. Merged by `--config`, never part of the product",
+          "windows": ["main"],
+          "permissions": ["allow-smoke-report", "allow-smoke-log", "allow-smoke-files"]
+        }
+      ]
+    }
+  }
+}

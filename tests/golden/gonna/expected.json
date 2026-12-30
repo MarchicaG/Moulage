@@ -1,0 +1,112 @@
+{
+  "sizes": {
+    "38": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 149142.8,
+          "note": "snug",
+          "edgesMm": [
+            614.5,
+            329.39,
+            625.34,
+            147.72
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 143134.1,
+          "note": null,
+          "edgesMm": [
+            627.19,
+            83.89,
+            182.02,
+            182.02,
+            68.62,
+            625.34,
+            306.29
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        0.004,
+        -0.0
+      ],
+      "sheetsA4": 10,
+      "sheetsA0": 1
+    },
+    "44": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 164071.9,
+          "note": null,
+          "edgesMm": [
+            615.88,
+            342.61,
+            619.88,
+            179.37
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 173449.2,
+          "note": null,
+          "edgesMm": [
+            626.55,
+            96.11,
+            180.0,
+            180.0,
+            84.89,
+            619.87,
+            396.27
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        0.002,
+        0.003
+      ],
+      "sheetsA4": 12,
+      "sheetsA0": 1
+    },
+    "54": {
+      "pieces": [
+        {
+          "name": "Davanti",
+          "areaMm2": 194630.2,
+          "note": null,
+          "edgesMm": [
+            622.72,
+            379.26,
+            621.15,
+            231.1
+          ]
+        },
+        {
+          "name": "Dietro",
+          "areaMm2": 215169.2,
+          "note": null,
+          "edgesMm": [
+            620.56,
+            124.47,
+            177.96,
+            178.0,
+            115.22,
+            621.15,
+            492.37
+          ]
+        }
+      ],
+      "seams": 2,
+      "seamDiffMm": [
+        -0.0,
+        0.044
+      ],
+      "sheetsA4": 15,
+      "sheetsA0": 1
+    }
+  }
+}

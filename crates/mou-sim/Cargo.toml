@@ -1,0 +1,52 @@
+[package]
+name = "mou-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The GPU solver (wgpu, WGSL); off by default so the CPU side builds without it.
+gpu = ["dep:wgpu"]
+# The buffers the garment is drawn from can be copied out, for the tests that read them back (D71,
+# M4-T17); the product copies out the positions alone, once at the rest of a flounce.
+test-util = []
+
+[dependencies]
+mou-mesh.workspace = true
+mou-pattern.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+# Exact orientation and in-circle tests of the triangulation (`mesh`, M4-T01).
+robust.workspace = true
+wgpu = { workspace = true, optional = true }
+# The key of a fabric preset is saved in the document and crosses the bridge (M4-T22):
+# its names and its TypeScript type live with it, here.
+serde.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+# The names of the fabric presets in JSON (`fabric`, M4-T22).
+serde_json.workspace = true
+# The invariants of the mesh of a piece (`tests/mesh.rs`, M4-T01).
+proptest.workspace = true
+# Counts the blocks allocated by a mesh made again (`tests/mesh_no_alloc.rs`, M4-T01).
+dhat.workspace = true
+# Waits for the device in the tests and the measure of the GPU passes (M4-T10).
+pollster.workspace = true
+# Parses and validates every WGSL file with no device (`tests/wgsl_valid.rs`, M4-1 m4): the
+# version wgpu uses.
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"] }
+
+# `gpu/sim_normals` (M4-T10): `scripts/checks/bench.mjs` runs it.
+[[example]]
+name = "sim_normals"
+required-features = ["gpu"]
+
+# `gpu/sim` (M4-T13): `scripts/checks/bench.mjs` runs it.
+[[example]]
+name = "sim_solve"
+required-features = ["gpu"]
+
+[lints]
+workspace = true

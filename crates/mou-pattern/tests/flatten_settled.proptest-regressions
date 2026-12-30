@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ccf539c38e5cb1e2abe940c71e46b11f6b84f32a8baca9c458748265707edae5 # shrinks to recipe = Bumpy { seed: 17897242451774112359, nx: 9, ny: 10, height: 37.208998532134785 }, stop = 1, chunk = 1

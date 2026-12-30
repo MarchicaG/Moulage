@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 032715add8f0bf80d5bf36e25dabe1cde635e22914716abf99007c4f8e33868c # shrinks to recipe = Bumpy { seed: 5323764905254888172, nx: 11, ny: 6, height: 29.330896251439395 }, (turn, shift) = (DVec3(0.0, -2.6666912389993724, 0.0), DVec3(0.0, 0.0, -1112.8612560913027))
+cc 33e261d90cb5235d4d86e29b5d5e53f3cd02af74a01558c722d814fddfb1d375 # shrinks to recipe = Bumpy { seed: 9485829653985334373, nx: 8, ny: 9, height: 29.57165951141579 }, (turn, shift) = (DVec3(0.0, 0.0, 0.0), DVec3(0.0, 0.0, -413.5449896906596))
+cc cdf590ab54ca55615c3e08fbea139006daf524c42bb1f3ef302f7e745e2f242e # shrinks to seed = 151197505771724, nx = 2, ny = 2, scale = 1000000000000.0, squash = 1e-9

@@ -1,0 +1,257 @@
+{
+  "answer": "draw",
+  "sketch": {
+    "symmetric": false,
+    "easeMm": 0,
+    "points": [
+      {
+        "id": "neckFront",
+        "at": {
+          "kind": "landmark",
+          "key": "neckFront"
+        }
+      },
+      {
+        "id": "neckSide",
+        "at": {
+          "kind": "landmark",
+          "key": "neckSideL"
+        }
+      },
+      {
+        "id": "neckBack",
+        "at": {
+          "kind": "landmark",
+          "key": "neckBack"
+        }
+      },
+      {
+        "id": "shoulder",
+        "at": {
+          "kind": "landmark",
+          "key": "shoulderL"
+        }
+      },
+      {
+        "id": "underarm",
+        "at": {
+          "kind": "landmark",
+          "key": "underarmL"
+        }
+      },
+      {
+        "id": "waistFront",
+        "at": {
+          "kind": "landmark",
+          "key": "waistFront"
+        }
+      },
+      {
+        "id": "waistSide",
+        "at": {
+          "kind": "landmark",
+          "key": "waistSideL"
+        }
+      },
+      {
+        "id": "waistBack",
+        "at": {
+          "kind": "landmark",
+          "key": "waistBack"
+        }
+      },
+      {
+        "id": "frontDart",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistFront",
+          "to": "waistSideL",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "sideDart",
+        "at": {
+          "kind": "onLine",
+          "line": "sideL",
+          "from": "underarmL",
+          "to": "waistSideL",
+          "t": 0.25
+        }
+      },
+      {
+        "id": "backDart",
+        "at": {
+          "kind": "onLine",
+          "line": "waist",
+          "from": "waistSideL",
+          "to": "waistBack",
+          "t": 0.5
+        }
+      },
+      {
+        "id": "shoulderDart",
+        "at": {
+          "kind": "toward",
+          "from": "neckSide",
+          "to": "shoulder",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "blade",
+        "at": {
+          "kind": "toward",
+          "from": "neckBack",
+          "to": "underarm",
+          "along": {
+            "kind": "fraction",
+            "t": 0.5
+          }
+        }
+      },
+      {
+        "id": "shoulderDartTip",
+        "at": {
+          "kind": "toward",
+          "from": "shoulderDart",
+          "to": "blade",
+          "along": {
+            "kind": "mm",
+            "mm": 80
+          }
+        }
+      },
+      {
+        "id": "inFront",
+        "at": {
+          "kind": "toward",
+          "from": "neckFront",
+          "to": "underarm",
+          "along": {
+            "kind": "fraction",
+            "t": 0.4
+          }
+        }
+      },
+      {
+        "id": "inBack",
+        "at": {
+          "kind": "toward",
+          "from": "neckBack",
+          "to": "underarm",
+          "along": {
+            "kind": "fraction",
+            "t": 0.25
+          }
+        }
+      }
+    ],
+    "lines": [
+      {
+        "kind": "trace",
+        "id": "neckline",
+        "line": "neckBase",
+        "from": "neckFront",
+        "to": "neckBack"
+      },
+      {
+        "kind": "taut",
+        "id": "shoulderSeam",
+        "through": [
+          "neckSide",
+          "shoulderDart",
+          "shoulder"
+        ]
+      },
+      {
+        "kind": "trace",
+        "id": "armhole",
+        "line": "armholeL",
+        "from": null,
+        "to": null
+      },
+      {
+        "kind": "trace",
+        "id": "side",
+        "line": "sideL",
+        "from": "underarm",
+        "to": "waistSide"
+      },
+      {
+        "kind": "trace",
+        "id": "waist",
+        "line": "waist",
+        "from": "waistFront",
+        "to": "waistBack"
+      },
+      {
+        "kind": "trace",
+        "id": "centreFront",
+        "line": "centerFront",
+        "from": "neckFront",
+        "to": "waistFront"
+      },
+      {
+        "kind": "trace",
+        "id": "centreBack",
+        "line": "centerBack",
+        "from": "neckBack",
+        "to": "waistBack"
+      }
+    ],
+    "darts": [
+      {
+        "from": "frontDart",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexL"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "sideDart",
+        "toward": {
+          "kind": "landmark",
+          "key": "bustApexL"
+        },
+        "stopMm": 15
+      },
+      {
+        "from": "backDart",
+        "toward": {
+          "kind": "point",
+          "point": "blade"
+        },
+        "stopMm": 80
+      },
+      {
+        "from": "shoulderDart",
+        "toward": {
+          "kind": "point",
+          "point": "shoulderDartTip"
+        },
+        "stopMm": 0
+      }
+    ],
+    "pieces": [
+      {
+        "id": "front",
+        "inside": "inFront",
+        "mirrored": false
+      },
+      {
+        "id": "back",
+        "inside": "inBack",
+        "mirrored": false
+      }
+    ],
+    "hems": [],
+    "centres": []
+  },
+  "reason": null
+}

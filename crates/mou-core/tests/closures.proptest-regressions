@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7a28638760c3e7a9170a450b2ac50e18781c2b627becf84f9142e420949d984b # shrinks to name = "abito-monospalla", steps = [Zip(3, true, Some(6))]

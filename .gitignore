@@ -1,0 +1,12 @@
+.DS_Store
+target/
+node_modules/
+/out/
+dist/
+apps/web/src/wasm/
+test-results/
+playwright-report/
+*.tsbuildinfo
+assets/sources/
+target/mou-body/
+out/

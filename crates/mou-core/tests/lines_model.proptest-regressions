@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f63ec30c09225e463bb8f30b25f98d67c84edf1bd7f6785b35e4fa90b24ec6b0 # shrinks to ops = [Edit(AddNode { id: NodeId(0), at: Anchor { face: 0, u: 0.0, v: 0.0 } }, None), Undo]

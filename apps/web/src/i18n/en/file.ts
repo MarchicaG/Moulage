@@ -1,0 +1,35 @@
+import type { file as it } from '../it/file';
+
+/** The file commands, the resume at startup and the refusals of a file. */
+export const file: typeof it = {
+  save: 'Save',
+  saveTitle: 'Download the garment as a file to keep or send',
+  open: 'Open',
+  openTitle: 'Open a saved garment',
+  new: 'New',
+  newTitle: 'Start again from an empty garment: “Undo” brings your work back',
+  group: 'File',
+  name: 'Name of the garment',
+  namePlaceholder: 'Name of the garment',
+  defaultFileName: 'project',
+  saved: (path) => `Saved in ${path}`,
+  opened: (name) => `Opened “${name}”.`,
+  openedUndo: (name) => `Opened “${name}”: “Undo” brings your earlier work back.`,
+  hemsWidened: 'A bodice let down below the waist is now cut wide enough to go round the hips. This garment has one: if you printed it before, print it again before you cut.',
+  started: 'Empty garment: “Undo” brings your earlier work back.',
+  resumed: 'Back to where you were',
+  unsaved: 'Changes not saved yet: press “Save”',
+  unsavedMark: 'Not saved',
+  resumeNew: 'New',
+  resumeNewTitle: 'Start again from an empty garment (“Undo” brings this one back)',
+  resumeRefused: 'Your work from last time could not be opened: you start from an empty garment.',
+  saveFailed: 'The file could not be prepared.',
+  shellFailed: 'The file could not be saved or opened.',
+  refusal: {
+    notAProject: 'This file is not a Moulage project.',
+    newer: 'This project was saved with a newer version of the program: update the program to open it.',
+    otherBody: 'This project was made on another dress form and cannot be opened here.',
+    invalid: 'The file is damaged and cannot be opened: your work is as it was.',
+    tooLarge: 'This project has too many lines to be opened: your work is as it was.',
+  },
+};
