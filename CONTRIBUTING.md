@@ -5,10 +5,11 @@ pattern in cheap cloth and say what went wrong, and people who write code.
 
 ## If you sew
 
-Print one of the reference garments (open the app, choose an example, press Print), cut it in
-calico, sew it following the steps on the cover, and open an issue with the "Toile report"
-template: what closed, what did not, photographs if you can. No pattern of Moulage has been
-through this yet, so every report counts.
+There is no hosted copy of the app yet: build it as the [README](README.md) says, or ask someone who
+can. Open one of the examples, choose your size under Body, then Pattern, Print. Cut it in calico,
+sew it following the steps on the cover, and open an issue with the "Toile report" template: what
+closed, what did not, photographs if you can. No pattern of Moulage has been through this yet, so
+every report counts.
 
 ## Setup
 
@@ -22,6 +23,10 @@ npm --prefix apps/web test       # unit tests of the interface
 Many tests of `mou-core`, `mou-sim` and `mou-render` open a GPU device. Without a GPU they are
 skipped; with `MOU_REQUIRE_GPU=1` (as the check script sets it) they fail instead.
 
+The tests named `*_no_alloc` count every allocation of their process, and once in a while they also
+catch one of the test runner. If one fails by a block or two, run it again: a real allocation fails
+every time.
+
 ## The checks
 
 One script runs everything the CI runs:
@@ -31,6 +36,8 @@ node scripts/check.mjs --quick   # fmt, policy, assets, clippy, fast tests, type
 node scripts/check.mjs           # everything: add the slow tests, web build, e2e, desktop, bench, golden
 node scripts/check.mjs --only=fmt,clippy
 ```
+
+The `e2e` step drives an installed Google Chrome; the `desktop` step needs `tauri-cli` (see the README).
 
 Before you open a pull request, at least these must pass:
 
@@ -126,8 +133,9 @@ accepted through a pull request: open an issue first.
 Each comes from a limit already written down in the project. Say in an issue that you are taking
 one, so two people do not do the same work.
 
-1. **Describe the missing reference garments.** `tests/golden/README.md` has rows for fifteen of
-   the nineteen garments. Start from: `tests/golden/README.md`.
+1. **One table of the reference garments.** `tests/golden/README.md` describes the nineteen garments
+   section by section, but no table lists them all with their name in the Examples menu.
+   Start from: `tests/golden/README.md`, `apps/web/src/core/examples.ts`.
 2. **Translate the toile sheet into English.** What to check on each sewn toile is only in
    Italian. Start from: `docs/prova-tela.md`.
 3. **A real favicon and app icon.** The page has an empty favicon and the desktop icon is a
@@ -140,9 +148,9 @@ one, so two people do not do the same work.
    Start from: `scripts/checks/test.mjs`, `crates/mou-sim/tests/gpu_common/mod.rs`.
 6. **Run the benchmarks on your machine.** There is one baseline, for one laptop. Report which
    budgets hold on yours. Start from: `benches/baselines/README.md`.
-7. **One rule written twice.** The filter of the edges finished with a strip exists in two places
-   that can drift apart. Start from: `print_edging` in `crates/mou-core/src/scene/zips.rs`, and
-   its twin in `crates/mou-core/src/scene/pattern.rs`.
+7. **An example keeps its name.** Open "Shirt" and save: the file is `project.mou.json` and the PDF
+   `pattern-42-a4.pdf`. The name in the menu could be proposed for both.
+   Start from: `apps/web/src/ui/ExampleButtons.tsx`, `apps/web/src/ui/fileLogic.ts`.
 8. **Measure a real fabric.** The five fabrics are presets marked "Not measured"; canvas and wool
    fall almost alike. A cantilever bending test with a ruler is enough for a first number.
    Start from: `crates/mou-sim/src/fabric.rs`.
