@@ -2,6 +2,7 @@ import { useClient, useCoreSlice } from '../core/react';
 import { clientGestureLocked, useGestureLocked } from './gestureLock';
 import { BUTTON_SIZES, FIRST_BUTTON_MM, buttonsShut, type ButtonSize } from './lapLogic';
 import { centreLoss } from './lossLogic';
+import { elasticOn } from './elasticLogic';
 import { strings } from '../strings';
 import { ToolHelp } from './toolContext';
 import { centreChoice, gatherChoice, type CentreChoice, type CentreName } from './patternLogic';
@@ -168,7 +169,8 @@ export function GatherRow({ className = '' }: { className?: string }) {
   const selection = useCoreSlice('interaction')?.selection ?? null;
   const locked = useGestureLocked();
   const choice = gatherChoice(pattern, selection);
-  if (choice === null) return null;
+  // An elastic gathers its border by itself: its own row says it.
+  if (choice === null || elasticOn(pattern, choice.curve) !== null) return null;
   return (
     <button
       type="button"

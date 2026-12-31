@@ -1,6 +1,7 @@
 export { app } from './app';
 export { body } from './body';
 export { closures } from './closures';
+export { elastic } from './elastic';
 export { entry } from './entry';
 export { errors } from './errors';
 export { examples } from './examples';

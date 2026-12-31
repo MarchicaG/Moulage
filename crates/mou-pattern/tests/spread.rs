@@ -457,6 +457,7 @@ fn the_base_fan_is_the_angle_between_the_sides() {
         let rigid = Rigid {
             centre: &centre,
             legs: &[],
+            rise: &[],
         };
         let from_centre = base_fan(&half, HEM, rigid, &mut ws).expect("a fan");
         assert!((from_centre - 0.5 * by_hand).abs() < 1e-12, "{what}");
@@ -623,11 +624,13 @@ fn a_fan_that_cannot_be_had_is_refused_and_the_piece_is_as_it_was() {
         let rigid = Rigid {
             centre: &centre,
             legs: &[],
+            rise: &[],
         };
         assert_eq!(refuse(&piece, LEFT, fan, rigid), (SpreadError::Edge, None));
         let rigid = Rigid {
             centre: &[None; 3],
             legs: &[],
+            rise: &[],
         };
         assert_eq!(
             refuse(&piece, HEM, fan, rigid),
@@ -648,6 +651,7 @@ fn a_fan_that_cannot_be_had_is_refused_and_the_piece_is_as_it_was() {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     assert_eq!(
         refuse(&piece, HEM, 30.0, rigid),
@@ -745,6 +749,7 @@ fn a_whole_wheel_is_cut_whatever_the_length_of_the_skirt() {
         let rigid = Rigid {
             centre: &centre,
             legs: &[],
+            rise: &[],
         };
         let base = base_fan(&piece, HEM, rigid, &mut ws).expect("a fan");
         let mut at_six = piece.clone();
@@ -824,6 +829,7 @@ fn what_cannot_be_asked_is_refused_and_the_piece_is_as_it_was() {
         let rigid = Rigid {
             centre: &centre,
             legs: &[],
+            rise: &[],
         };
         assert_eq!(refuse(&piece, LEFT, 2.0, rigid), SpreadError::Edge);
     }
@@ -831,6 +837,7 @@ fn what_cannot_be_asked_is_refused_and_the_piece_is_as_it_was() {
     let rigid = Rigid {
         centre: &[None; 3],
         legs: &[],
+        rise: &[],
     };
     assert_eq!(refuse(&piece, HEM, 2.0, rigid), SpreadError::Malformed);
     // An outline that is not closed.
@@ -859,6 +866,7 @@ fn what_cannot_be_asked_is_refused_and_the_piece_is_as_it_was() {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     assert_eq!(refuse(&piece, HEM, 2.0, rigid), SpreadError::NoPivot);
     // A band opened all the way round and more: it would lie on itself.
@@ -880,6 +888,7 @@ fn the_part_on_the_fold_does_not_move() {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let (flared, done) = opened(&piece, HEM, 1.8, rigid).expect("a flare");
     check("on the fold", &piece, &flared, HEM, 1.8, rigid, done);
@@ -914,6 +923,7 @@ fn the_part_on_the_fold_does_not_move() {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let (back, done) = opened(&piece, HEM, 1.8, rigid).expect("a flare");
     check("centre sewn", &piece, &back, HEM, 1.8, rigid, done);
@@ -923,6 +933,7 @@ fn the_part_on_the_fold_does_not_move() {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let wide = rectangle(400.0, 100.0);
     assert_eq!(
@@ -1537,6 +1548,7 @@ fn the_legs_of_a_dart_drawn_as_a_v_are_left_alone() {
     let rigid = Rigid {
         centre: &[],
         legs: &legs,
+        rise: &[],
     };
     let (flared, done) = opened(&piece, HEM, 1.5, rigid).expect("a flare");
     check("legs", &piece, &flared, HEM, 1.5, rigid, done);
@@ -1777,6 +1789,7 @@ fn open_and_check(panel: &Panel, ask: (u32, f64, f64), ws: &mut SpreadWorkspace)
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let (curve, ratio, other) = ask;
     let what = format!("{panel:?} along {curve} at {ratio}");
@@ -1871,6 +1884,7 @@ fn fan_and_check(
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let (curve, a, b) = ask;
     let (near, far) = (a.min(b), a.max(b));

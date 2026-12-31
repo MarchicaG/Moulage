@@ -24,7 +24,7 @@
 //! | --- | --- | --- |
 //! | `positions` | `[f32; 4]` | xyz mm in space; `w` = one over the nodal area, 1/mm² (0 = pinned) |
 //! | `normals` | `[f32; 4]` | unit normal towards the right side, `w` = 0 |
-//! | `rest` | [`RestVertex`] | `(weft, warp)` in mm on the cloth, the piece, a free `u32` |
+//! | `rest` | [`RestVertex`] | `(weft, warp)` in mm on the cloth, the piece, the twin plus one ([`crate::mirror`]) |
 //! | `indices` | `u32` | three per triangle: the index buffer, and `tris` of the solver |
 //!
 //! For the solver (formats fixed in [`crate::cpu`], M4-T05):
@@ -64,6 +64,7 @@
 //! | `collide` | `pos`, `disp` (+ the field) | `pos`, `disp` | 2 |
 //! | `velocity` | `disp` | `vel` | 2 |
 //! | `weld_speeds`, once per colour of the links at the end of a step ([`Garment::shared_speed`]) | `pos`, `vel`, `links` | `vel` | 3 |
+//! | `mirror`, once at the end of a step ([`Garment::mirrored`]) | `pos`, `vel`, `rest` | `pos`, `vel` | 3 |
 //! | `normals` | `pos`, `indices`, `vert_tri_offsets`, `vert_tri_entries` | `normals` | 5 |
 //!
 //! # The contact of cloth on cloth (AC-T04; AC-D4, AC-D13, AC-D16)
@@ -81,7 +82,7 @@
 //! other ([`crate::touch::EDGE_RINGS`] is 0): with the classes next to the ends the pass
 //! reads one element per edge and no list. The edges are those of
 //! [`crate::touch::Near::watch_edges`], in the same order. The rest buffer keeps its bytes:
-//! the class does not go in [`RestVertex::pad`].
+//! the class does not go in its free word, which is [`RestVertex::twin`].
 //!
 //! What the passes of the contact bind is the table [`TOUCH_PASSES`]: `near` binds eight
 //! storage buffers, the most WebGPU gives.
@@ -256,7 +257,7 @@ impl Pass {
 
 /// The passes of a substep in order, then the normals of the step. See the
 /// [module docs](self) for the table.
-pub const PASSES: [Pass; 11] = [
+pub const PASSES: [Pass; 12] = [
     Pass {
         name: "predict",
         reads: &[Buffer::Pos, Buffer::Vel],
@@ -332,6 +333,11 @@ pub const PASSES: [Pass; 11] = [
         name: "weld_speeds",
         reads: &[Buffer::Pos, Buffer::Vel, Buffer::Links],
         writes: &[Buffer::Vel],
+    },
+    Pass {
+        name: "mirror",
+        reads: &[Buffer::Pos, Buffer::Vel, Buffer::Rest],
+        writes: &[Buffer::Pos, Buffer::Vel],
     },
     Pass {
         name: "normals",
@@ -444,8 +450,10 @@ pub struct RestVertex {
     pub uv: [f32; 2],
     /// The piece the vertex belongs to, as given in [`PackPiece::piece`].
     pub piece: u32,
-    /// Free.
-    pub pad: u32,
+    /// The twin of the vertex plus one, or 0: where the half of the garment it is in starts as
+    /// the mirror image of the other, the vertex that starts at its image
+    /// ([`crate::mirror::twins`]). The renderer does not read it.
+    pub twin: u32,
 }
 
 /// The mesh of one piece as worn. A mirrored copy is a mesh of its own
@@ -593,8 +601,10 @@ pub struct Garment {
     pub links: Vec<Link>,
     /// Colour `c` is `links[link_colors[c]..link_colors[c + 1]]`.
     pub link_colors: Vec<u32>,
-    /// `links[k]` is link `link_source[k]` of the input; the seam a flounce hangs in is there
-    /// twice ([`pack_flounced`]).
+    /// `links[k]` is link `link_source[k]` of the input. A seam pair that a link of a later
+    /// colour has at one end (a seam that ends on a cord or on another seam) is there twice,
+    /// the second time in a colour after all the others, and so is the seam a flounce hangs in
+    /// ([`pack_flounced`]).
     pub link_source: Vec<u32>,
     /// The vertices sewn together have one speed at the end of every step
     /// ([`crate::cpu::weld_speeds`]): a garment with a flounce ([`pack_flounced`]). Not a buffer.
@@ -752,6 +762,16 @@ impl Garment {
             && self.edge_ends == other.edge_ends
     }
 
+    /// Whether the two halves of the garment are kept the mirror image of each other as it
+    /// falls ([`crate::mirror`]): it has a flounce and starts as its own image. Its vertices
+    /// then have their twins in the rest buffer ([`RestVertex::twin`]), all of them.
+    #[must_use]
+    pub fn mirrored(&self) -> bool {
+        self.rest
+            .first()
+            .is_some_and(|vertex| vertex.twin != crate::mirror::ALONE)
+    }
+
     /// Whether some of the triangles are of a flounce ([`Garment::own_triangles`]).
     #[must_use]
     pub fn has_flounce(&self) -> bool {
@@ -885,9 +905,12 @@ pub struct PackWorkspace {
     sewn_to: Vec<[u32; 2]>,
     /// What every vertex has of the seam a flounce hangs in ([`seam_again`]).
     holds: Vec<Holds>,
+    /// The scratch of the twins of the vertices ([`crate::mirror::twins`]).
+    mirror: crate::mirror::TwinWork,
 }
 
-/// What a vertex has of the seam a flounce hangs in.
+/// What a vertex has of the seam a flounce hangs in ([`seam_again`]), or of the links solved
+/// after the one looked at ([`opened_again`]: there `Flounce` reads "a later link has it").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Holds {
     Nothing,
@@ -1035,6 +1058,10 @@ pub fn pack_stiffened(
 /// a chain of three layers does not close in one sweep.
 ///
 /// **What is sewn together has one speed** ([`Garment::shared_speed`]).
+///
+/// **The two halves fall as one** ([`Garment::mirrored`]), if the garment starts as its own
+/// mirror image: the waves of a flounce stand on the lobes the hem makes to carry it, and where
+/// those can slide to one side they do ([`crate::mirror`]).
 ///
 /// Without a flounce the bytes are those of [`pack_stiffened`].
 ///
@@ -1214,10 +1241,16 @@ fn pack_into(
     let first = flounce.map_or(u32::MAX, |r| r.first);
     let (tris, _) = out.indices.as_chunks::<3>();
     out.own_triangles = count_u32(tris.partition_point(|t| t[0] < first));
+    opened_again(input.links, first, ws, out);
     if let Some(flounce) = flounce {
         out.shared_speed = (flounce.first as usize) < n;
         if flounce.in_seam {
             seam_again(input.links, flounce.first, ws, out);
+        }
+        if out.shared_speed {
+            // The two halves fall as one, if they start as the image of each other.
+            let (places, bases) = (&out.positions, &out.vertex_base);
+            crate::mirror::twins(places, bases, &out.indices, &mut out.rest, &mut ws.mirror);
         }
     }
     out.links
@@ -1274,6 +1307,63 @@ fn seam_again(links: &[Link], first: u32, ws: &mut PackWorkspace, out: &mut Garm
         if seam && ends.contains(&Holds::Flounce) && !ends.contains(&Holds::Taken) {
             (ws.holds[a], ws.holds[b]) = (Holds::Taken, Holds::Taken);
             out.link_source.push(k);
+        }
+    }
+    if out.link_source.len() > before {
+        out.link_colors.push(count_u32(out.link_source.len()));
+    }
+}
+
+/// One colour of links more, solved after the others: the seam pairs that a later link opened,
+/// again.
+///
+/// One sweep solves the links colour after colour, and a pair is left closed only if no link
+/// solved after it moves one of its ends. Along a seam every vertex has one pair; not so where a
+/// seam ends on something else:
+///
+/// - **on a gathered border**: two vertices `a` and `b` with three links, the pair `ab` and the
+///   cord of each towards its own piece. The pair is closed, then each cord pulls its end back
+///   along the border, away from the other: the seam is left open by what the cords had to give
+///   (0.86 mm at the cuff of the shirt in silk at 54, 0.13 after);
+/// - **on another seam**: where the side seams meet the seam of the waist four vertices are one
+///   point, held by four pairs in a ring. The two solved first, front to back, are closed; the
+///   two solved after, bodice to skirt, bring each side to the middle of its two by their
+///   weights, which are not the same on the front and on the back: the first two are left open
+///   by that difference of what the cloth pulls the bodice and the skirt apart (0.65 mm on the
+///   dress at 38, across the waist).
+///
+/// Those pairs once more, as in [`seam_again`] and before the colour of that one: block
+/// Gauss–Seidel on a ring leaves at every half sweep a part of the error, and the links solved
+/// last none. A garment where no pair has a later link at an end gets nothing: its bytes are
+/// what they were. The links of the garment only, those between vertices under `first`: what
+/// holds a flounce is as it was.
+///
+/// The links of a colour share no vertex, so going through them from the last to the first a
+/// vertex already met is one a later colour has. Links that share a vertex cannot be of one
+/// colour: where three pairs meet at a vertex the one solved last of those opened is in.
+fn opened_again(links: &[Link], first: u32, ws: &mut PackWorkspace, out: &mut Garment) {
+    ws.holds.clear();
+    ws.holds.resize(out.positions.len(), Holds::Nothing);
+    let before = out.link_source.len();
+    for at in (0..before).rev() {
+        let k = out.link_source[at];
+        let link = &links[k as usize];
+        if link.a >= first || link.b >= first {
+            continue;
+        }
+        let (a, b) = (link.a as usize, link.b as usize);
+        let ends = [ws.holds[a], ws.holds[b]];
+        #[allow(clippy::float_cmp)] // a weld ends at exactly 0, a cord does not
+        let opened = link.rest1 == 0.0 && ends != [Holds::Nothing; 2];
+        if opened && !ends.contains(&Holds::Taken) {
+            (ws.holds[a], ws.holds[b]) = (Holds::Taken, Holds::Taken);
+            out.link_source.push(k);
+        } else {
+            for end in [a, b] {
+                if ws.holds[end] == Holds::Nothing {
+                    ws.holds[end] = Holds::Flounce;
+                }
+            }
         }
     }
     if out.link_source.len() > before {
@@ -1391,7 +1481,7 @@ fn vertices(input: &PackInput<'_>, ws: &mut PackWorkspace, out: &mut Garment) {
             .extend(piece.mesh.fabric.iter().map(|uv| RestVertex {
                 uv: [uv.x as f32, uv.y as f32],
                 piece: piece.piece,
-                pad: 0,
+                twin: crate::mirror::ALONE,
             }));
     }
 }

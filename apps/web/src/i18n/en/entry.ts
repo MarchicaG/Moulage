@@ -47,11 +47,11 @@ export const entry: typeof it = {
     line: 'It opens completely along a seam.',
   },
   just: {
-    effort: (way, m) => `${way} It takes a little effort, but the fabric gives: ${m}.`,
+    effort: (way, m) => `${way} It is snug but it goes on, because the fabric gives: ${m}.`,
     room: (way, m) => `${way} It goes on with little room to spare: ${m}.`,
     arms: (way, m) => `${way} It goes on one arm at a time: ${m}.`,
   },
-  past: (at, have, need) => `${measured[at]} ${have} cm and has to go past ${need} cm`,
+  past: (at, have, need, opened) => `${opened ? 'with the opening undone, ' : ''}${measured[at]} ${have} cm, for the ${need} cm that go through it`,
   stretch: (m) => `It depends on how much the fabric stretches: ${m}.`,
   measure: (at, have, need) => `${measured[at]} ${have} cm, and ${need} cm are needed`,
   shoulders: (at, have, need) => `${measured[at]} ${have} cm, and the shoulders with the arms measure ${need} cm`,
@@ -67,6 +67,8 @@ export const entry: typeof it = {
   notYet: 'You cannot get into it yet',
   noRemedy: 'A zip is not enough: it needs more width.',
   two: 'It needs two zips.',
+  unsure: 'It may be tight to get into: with a zip you surely can.',
+  unsureTwo: 'It may be tight to get into: with two zips you surely can.',
   widen(places, zips) {
     const w = listOf(places.map((p) => `${widened[p.at]} by ${p.cm} cm`), 'and');
     if (zips === 0) return `A zip is not enough: widen ${w}.`;

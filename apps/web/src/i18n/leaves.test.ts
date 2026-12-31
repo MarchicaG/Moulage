@@ -7,16 +7,14 @@ import * as italian from './it';
  * behind, unless it is here with its reason.
  */
 const SAME = [
-  // The name of the product.
-  '.app.appTitle',
   // Numbers, units and signs.
   '.closures.zip.length',
   '.closures.band.height',
+  '.elastic.width',
   '.lines.hemDrop',
   '.lines.lengthUnknown',
   '.pieces.pieceArea',
   '.table.copiesMark',
-  '.table.spreadAdded',
   '.errors.frameCpu',
   '.errors.revision',
   // Only passes on the sentence it is given.

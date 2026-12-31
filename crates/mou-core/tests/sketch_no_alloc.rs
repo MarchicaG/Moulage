@@ -4,17 +4,20 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use mou_core::update::SketchState;
 use mou_core::{Command, Engine, GestureId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(a_sketch_checked_allocates_nothing);
+}
+
 fn a_sketch_checked_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let path =

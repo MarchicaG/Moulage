@@ -65,6 +65,10 @@
 //! symbol of the fold. The cutting lines are the same (checked stroke by stroke on the 48 PDFs).
 //! And those (2026-12-30) that take fewer sheets with the pieces in the holes of each other: the
 //! pieces are at another place, and what is written goes by the sheets; their lines are the same.
+//! And the nine of each table of `abito`, `gonna-piega` and `gonna-guidata` (2026-12-31) for the words
+//! on how the garment goes on: a dress with a zip down to the hips is stepped into, and a girth is said
+//! with the opening undone. One to three lines of the cover differ, nothing else (checked object by
+//! object on the 48 PDFs).
 //!
 //! With `MOU_PDF_PRINT=1` the test prints the table instead of checking it. The test needs no
 //! GPU. The float arithmetic is that of the machine: a table is the same on the same CPU
@@ -98,9 +102,9 @@ const PINNED: &[Pin] = &[
     ("corpetto", 38, 32497, 0x33e0_0f39_5458_f8d5),
     ("corpetto", 44, 31796, 0x9f27_b01e_6844_61c5),
     ("corpetto", 54, 37774, 0xa2e4_bfa7_8b32_abfd),
-    ("gonna-piega", 38, 42414, 0xc204_350a_ae8b_36cf),
-    ("gonna-piega", 44, 48068, 0x5d98_734d_0ae5_7a77),
-    ("gonna-piega", 54, 58625, 0x1be6_e722_8ba4_efa1),
+    ("gonna-piega", 38, 42429, 0xe6ff_ff16_63d5_3984),
+    ("gonna-piega", 44, 48083, 0xec32_13d8_253f_5c00),
+    ("gonna-piega", 54, 58640, 0xad19_656a_a286_0534),
     ("corpetto-piega", 38, 34291, 0x7343_a982_43b3_ec09),
     ("corpetto-piega", 44, 34337, 0x9e99_86ff_d964_8b59),
     ("corpetto-piega", 54, 39128, 0x9379_cdd8_602f_78eb),
@@ -110,12 +114,12 @@ const PINNED: &[Pin] = &[
     ("corpetto-manica", 38, 68344, 0xdb50_10b9_b08b_5444),
     ("corpetto-manica", 44, 76224, 0x5d1d_aa8e_5e08_f30f),
     ("corpetto-manica", 54, 80982, 0x762f_f860_31ce_9329),
-    ("abito", 38, 79801, 0x54a2_7172_d493_58cb),
-    ("abito", 44, 94150, 0x4d5c_9a88_6c12_d46b),
-    ("abito", 54, 103_507, 0xc376_ff3f_4f74_9b85),
-    ("gonna-guidata", 38, 40626, 0x0b68_b3f3_e3db_6a75),
-    ("gonna-guidata", 44, 45047, 0x9ee2_5be9_1482_c5b9),
-    ("gonna-guidata", 54, 51476, 0x337a_d0f4_7976_01c3),
+    ("abito", 38, 79799, 0xce83_3d6e_807e_b01e),
+    ("abito", 44, 94148, 0x4277_8afa_fb9c_34bc),
+    ("abito", 54, 103_505, 0xd0b0_8834_8d0b_0d2b),
+    ("gonna-guidata", 38, 40641, 0x8b2a_01b2_4fae_9f94),
+    ("gonna-guidata", 44, 45062, 0x1245_b387_9632_58c3),
+    ("gonna-guidata", 54, 51491, 0x7541_194c_567d_5c6e),
 ];
 
 /// The prints in English.
@@ -126,9 +130,9 @@ const PINNED_EN: &[Pin] = &[
     ("corpetto", 38, 32452, 0x0976_9173_8d5f_3ae3),
     ("corpetto", 44, 31749, 0x0719_bf8d_6205_2598),
     ("corpetto", 54, 37722, 0xae08_7f90_d8f6_1c1d),
-    ("gonna-piega", 38, 42463, 0x1768_a344_b430_5f48),
-    ("gonna-piega", 44, 48099, 0x22b9_d92a_ea91_4b1d),
-    ("gonna-piega", 54, 58650, 0x413e_456a_0a22_304b),
+    ("gonna-piega", 38, 42497, 0x746f_536c_e673_37bf),
+    ("gonna-piega", 44, 48133, 0x031b_7f50_7b22_fd5a),
+    ("gonna-piega", 54, 58684, 0x6e7a_ef0f_0fc1_8ad6),
     ("corpetto-piega", 38, 34410, 0x0607_52d1_23b2_1008),
     ("corpetto-piega", 44, 34459, 0x878e_2f9f_8f4b_69a6),
     ("corpetto-piega", 54, 39246, 0xc8bb_23a8_db7a_8f1a),
@@ -138,12 +142,12 @@ const PINNED_EN: &[Pin] = &[
     ("corpetto-manica", 38, 68361, 0x8302_d6e3_e76a_5a0b),
     ("corpetto-manica", 44, 76242, 0x4e97_3878_c358_27d5),
     ("corpetto-manica", 54, 80996, 0x0a2e_192e_669c_d9f0),
-    ("abito", 38, 79747, 0xdcbd_7347_01b4_3abe),
-    ("abito", 44, 94506, 0x1568_72be_1e76_9f20),
-    ("abito", 54, 103_432, 0x306d_7bdd_acc6_d89e),
-    ("gonna-guidata", 38, 40683, 0xc812_e099_4f3d_a0d3),
-    ("gonna-guidata", 44, 45107, 0xd360_d320_80b3_7500),
-    ("gonna-guidata", 54, 51761, 0x3a09_a6d6_a72f_f0df),
+    ("abito", 38, 79747, 0x1bd0_119d_cc31_a399),
+    ("abito", 44, 94506, 0x78f5_10c5_e373_9dfd),
+    ("abito", 54, 103_432, 0xf60c_dfad_6306_e9bd),
+    ("gonna-guidata", 38, 40717, 0x844a_244d_e341_6c86),
+    ("gonna-guidata", 44, 45141, 0xef38_3c6e_6106_f3cb),
+    ("gonna-guidata", 54, 51795, 0xf816_e196_c4b3_7b23),
 ];
 
 fn fnv(bytes: &[u8]) -> u64 {

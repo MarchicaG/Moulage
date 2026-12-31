@@ -41,6 +41,8 @@ export const ready: typeof it = {
     facing: (letters) => `Sew the facing to the edge and turn it to the inside: ${pairs(letters)}`,
     collar: (letters) => `Make the collar and sew it to the neckline: ${pairs(letters)}`,
     cuff: (letters) => `Make the cuff and sew it to the end of the sleeve: ${pairs(letters)}`,
+    elastic: (letters) => `Make the casing and sew it to the edge: ${pairs(letters)}. Then pass the elastic through it`,
+    elasticHem: (at) => `Sew the hem at the end of the ${at}, with the elastic inside it`,
     pocket: (letters) =>
       `Prepare pocket ${all(letters)}: sew the pocket bags to the two pieces. When you sew the side seam, skip the part between the two double circles, then close the bags`,
     lap: (at) => `Sew the button facing to the ${at} edge and turn it to the inside`,

@@ -204,6 +204,14 @@ pub enum Command {
         on: bool,
         gesture: GestureId,
     },
+    /// The neckline along `curve` finished with a strip cut on the bias: the collar, the facing or the
+    /// waistband it has, on any line of that border, go in one undo step `setBias`, until
+    /// [`Command::EndGesture`]. The buttons of the collar stay. Does nothing where there is none of them;
+    /// a line that does not exist is rejected as `unknownId`.
+    SetBias {
+        curve: CurveId,
+        gesture: GestureId,
+    },
     /// The way out where a collar would shut the wearer out (`CollarChip.zipMm`): a zip down the
     /// centre front from the neckline `curve`, the front sewn where it was cut on the fold, one undo
     /// step `setClosure`. The collar can go there afterwards. Does nothing where the chip offers none.
@@ -220,6 +228,19 @@ pub enum Command {
     /// undo step `setCuff`. Beyond the limits it is rejected as `outOfRange`, on a line that does not
     /// exist as `unknownId`.
     SetCuff {
+        curve: CurveId,
+        mm: Option<f64>,
+        gesture: GestureId,
+    },
+    /// The elastic of the waist along `curve` (M11), `mm` wide, taken to the nearest 5 mm; `null` takes it
+    /// away. The waist then opens for the hips to pass, size by size, and the elastic holds it as it was
+    /// traced. One that was not there takes away, in the same undo step `setElastic`, what
+    /// `losses.elastic` said: the zip or the fly, the buttons or the open centre, the waistband, the
+    /// facing or the flounce of that waist. It does nothing where the chip offers none
+    /// (`InteractionView.elastic`, `ElasticChip.problem`); and if the pieces turn out not to open enough,
+    /// the whole step is taken back and the chip says so. Beyond the limits it is rejected as `outOfRange`,
+    /// on a line that does not exist as `unknownId`.
+    SetElastic {
         curve: CurveId,
         mm: Option<f64>,
         gesture: GestureId,
@@ -570,8 +591,10 @@ impl Command {
             | Self::SetSlit { .. }
             | Self::SetFlounce { .. }
             | Self::SetCollar { .. }
+            | Self::SetBias { .. }
             | Self::SetFrontZip { .. }
             | Self::SetCuff { .. }
+            | Self::SetElastic { .. }
             | Self::SetPocket { .. }
             | Self::SetButtons { .. }
             | Self::HighlightMeasurement { .. }

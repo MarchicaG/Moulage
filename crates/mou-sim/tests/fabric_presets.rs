@@ -738,3 +738,85 @@ fn measure_the_drape() {
         }
     }
 }
+
+/// A thread pushed shorter pushes back with the load that buckles the cloth in the shortest
+/// wave of the lattice, `4π²·B/λ²`, where the soft thread of D79 would push back with less; with
+/// more where that is more; never stiffer than pulled; and pulled, or with the soft compression
+/// off, as it was. The force of a thread per unit of width is its strain over its compliance,
+/// here in the units of [`Uniforms`]: `ρ/dt²` times the stiffness.
+///
+/// Not every thread: a fabric that would be crushed by less than a twentieth before that load
+/// is reached is left to the soft thread (silk, alone of the five), and so is every fabric where
+/// the garment asks for it (one with a flounce).
+#[test]
+fn a_crushed_thread_pushes_back_with_the_load_that_buckles_it() {
+    use mou_sim::cpu::{BUCKLE_LEAST, BUCKLE_MM2, BUCKLE_WAVE_MM, Uniforms, crushed, folds};
+    use std::f32::consts::PI;
+    let wave = BUCKLE_WAVE_MM * BUCKLE_WAVE_MM / (4.0 * PI * PI);
+    assert!(
+        (BUCKLE_MM2 - wave).abs() < 1e-3,
+        "{BUCKLE_MM2} against {wave}"
+    );
+    let soft = Settings {
+        compression: COMPRESSION_SOFT,
+        ..Settings::default()
+    };
+    let alone = Settings {
+        buckle: false,
+        ..soft
+    };
+    let mut folding = Vec::new();
+    for preset in FabricPreset::ALL {
+        let fabric = preset.fabric();
+        let u = Uniforms::new(&fabric, &soft);
+        let off = Uniforms::new(&fabric, &Settings::default());
+        // The load of Euler over the stiffness of the thread: the strain at which the soft
+        // thread of D79 pushes back as much is a thousand times that.
+        let euler = 4.0 * PI * PI * fabric.bend / (BUCKLE_WAVE_MM * BUCKLE_WAVE_MM);
+        let most = euler / (COMPRESSION_SOFT * fabric.weft.min(fabric.warp));
+        assert_eq!(
+            folds(&fabric, COMPRESSION_SOFT),
+            most >= BUCKLE_LEAST,
+            "{preset:?}: {most}"
+        );
+        if folds(&fabric, COMPRESSION_SOFT) {
+            folding.push(preset);
+        }
+        for (alpha, k) in [(u.alpha_weft, fabric.weft), (u.alpha_warp, fabric.warp)] {
+            for strain in [1e-6, 0.01, 0.05, 0.1, 0.2, 0.3, 0.5] {
+                // In units of the stiffness: 1 is the thread pulled.
+                let force = |compliance: f32| strain * alpha / compliance;
+                assert_eq!(crushed(alpha, strain, &u), alpha, "{preset:?}: pulled");
+                assert_eq!(crushed(alpha, -strain, &off), alpha, "{preset:?}: off");
+                let folded = if folds(&fabric, COMPRESSION_SOFT) {
+                    1.0
+                } else {
+                    0.0
+                };
+                let cases = [(&soft, folded), (&alone, 0.0)];
+                for (settings, share) in cases {
+                    let u = Uniforms::new(&fabric, settings);
+                    let (yields, meets) =
+                        (share * euler / k, share * euler / (COMPRESSION_SOFT * k));
+                    let pushed = force(crushed(alpha, -strain, &u));
+                    let want = if strain < yields {
+                        strain
+                    } else if strain < meets {
+                        yields
+                    } else {
+                        COMPRESSION_SOFT * strain
+                    };
+                    assert!(
+                        (pushed - want).abs() <= 1e-4 * want,
+                        "{preset:?} at {share} crushed by {strain}: {pushed} against {want}"
+                    );
+                }
+            }
+        }
+        println!("{preset:?}: crushed by {most:.3} before it folds");
+    }
+    let all = FabricPreset::ALL
+        .into_iter()
+        .filter(|p| *p != FabricPreset::Seta);
+    assert!(all.eq(folding), "every fabric but silk");
+}

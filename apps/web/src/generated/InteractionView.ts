@@ -4,6 +4,7 @@ import type { ButtonsShut } from "./ButtonsShut";
 import type { ClosureChip } from "./ClosureChip";
 import type { CollarChip } from "./CollarChip";
 import type { CuffChip } from "./CuffChip";
+import type { ElasticChip } from "./ElasticChip";
 import type { FlounceChip } from "./FlounceChip";
 import type { HoverKind } from "./HoverKind";
 import type { Mode } from "./Mode";
@@ -79,6 +80,10 @@ collar?: CollarChip,
  * The cuff of the end of the sleeve selected, also while it has one (M10).
  */
 cuff?: CuffChip, 
+/**
+ * The elastic of the waist selected, also while it has one (M11).
+ */
+elastic?: ElasticChip, 
 /**
  * What the buttons just put have closed, while they are the last step: an undo gives it
  * back with them. Absent otherwise.

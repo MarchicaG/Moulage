@@ -7,14 +7,13 @@
 //!
 //! A test binary of its own with a single test, as `bands_no_alloc.rs`.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/cuffed.rs"]
 #[allow(dead_code, reason = "shared by the tests of the cuffs")]
 mod cuffed;
 
 use mou_core::{Command, Edit, EditLabel, Engine, GestureId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const FRAMES: u32 = 120;
 
@@ -40,7 +39,10 @@ fn blocks(engine: &mut Engine, mut frame: impl FnMut(&mut Engine, u32)) -> (u64,
     (dhat::HeapStats::get().total_blocks - before, shown)
 }
 
-#[test]
+fn main() {
+    alone::run(a_cuff_dragged_higher_allocates_nothing);
+}
+
 fn a_cuff_dragged_higher_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let gesture = GestureId(9);

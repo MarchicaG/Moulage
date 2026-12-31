@@ -108,7 +108,9 @@ export function ExtraPiece({ piece, scale, lying = false }: { piece: ExtraPath; 
     transform: `translate(${piece.atMm[0]} ${piece.atMm[1]})${piece.turned ? ' rotate(90)' : ''}`,
     ...hit,
   };
-  if (piece.kind !== 'waistband' && piece.kind !== 'cuff' && piece.kind !== 'flyShield') return <FacingPiece piece={piece} scale={scale} frame={frame} turn={turn} />;
+  // The casing of an elastic is folded down its middle as a waistband is: drawn as a facing, its name, the word of
+  // the fold and its letter would lie one over the other on that line.
+  if (piece.kind !== 'waistband' && piece.kind !== 'cuff' && piece.kind !== 'flyShield' && piece.kind !== 'casing') return <FacingPiece piece={piece} scale={scale} frame={frame} turn={turn} />;
   return (
     <g {...frame}>
       {piece.cutD !== '' && <path className="pt-cutband" d={`${piece.cutD}${piece.outlineD}`} fillRule="evenodd" />}

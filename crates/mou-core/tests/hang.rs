@@ -57,7 +57,7 @@ fn the_reference_garments() {
         ("corpetto-manica-lunga", false),
         ("abito", false),
         ("abito-lungo", false),
-        ("abito-monospalla", false),
+        ("abito-monospalla", true),
         ("tuta", false),
     ] {
         let documents = ["project.json", "esempio.json"].map(|file| golden(name, file));
@@ -435,7 +435,7 @@ fn how_low_it_starts() {
 
 /// A garment without straps hangs from the bust: a rim round the trunk under the arms, straight or
 /// with a sweetheart neckline, with a seam at the waist or not. One whose top goes up to the
-/// shoulder does not, on one side or on both, nor does one with a sleeve.
+/// shoulder on both sides does not, nor does one with a sleeve.
 #[test]
 fn a_rim_without_straps() {
     let top = |heights: [f32; 5]| {
@@ -491,6 +491,64 @@ fn a_rim_without_straps() {
     straps.curve(vec![front, up, back]);
     straps.piece(40.0, waist + 20.0);
     assert_eq!(straps.hangs_at(), None, "straps");
+}
+
+/// A garment over one shoulder is held at the bust, its rim being bare on the other side. One with
+/// two straps is not, nor one tied round the neck, whose top is as high on both sides.
+#[test]
+fn one_shoulder_alone() {
+    let top = |high: &[(f32, bool)]| {
+        let mut d = Drawn::new(false);
+        let (over, waist) = (d.bust + 25.0, d.waist);
+        let refs = &d.asset.refs;
+        let [left, right] = [LandmarkKey::ShoulderL, LandmarkKey::ShoulderR].map(|key| {
+            let at = refs.landmark(key).expect("a shoulder");
+            Anchor {
+                face: at.face.0,
+                u: at.uv[0],
+                v: at.uv[1],
+            }
+        });
+        let mut nodes: Vec<NodeId> = high
+            .iter()
+            .map(|&(angle, up)| match (up, angle > 0.0) {
+                (false, _) => d.node(angle, over),
+                (true, true) => d.node_at(left),
+                (true, false) => d.node_at(right),
+            })
+            .collect();
+        nodes.push(nodes[0]);
+        d.curve(nodes);
+        for angle in [20.0, 160.0] {
+            d.piece(angle, waist + 20.0);
+        }
+        d.hangs_at()
+    };
+    let round = |left, right| [(0.0, false), (90.0, left), (180.0, false), (-90.0, right)];
+    for (left, right) in [(true, false), (false, true)] {
+        let at = top(&round(left, right));
+        assert_eq!(at, Some(HoldAt::Bust(0.0)), "{left} {right}");
+    }
+    assert_eq!(top(&round(false, false)), Some(HoldAt::Bust(0.0)));
+    assert_eq!(top(&round(true, true)), None, "two straps");
+
+    // Round the neck: high at the centre behind, bare at both sides.
+    let mut halter = Drawn::new(false);
+    let refs = &halter.asset.refs;
+    let nape = refs.landmark(LandmarkKey::NeckBack).expect("a nape");
+    let nape = Anchor {
+        face: nape.face.0,
+        u: nape.uv[0],
+        v: nape.uv[1],
+    };
+    let (over, waist) = (halter.bust + 25.0, halter.waist);
+    let [front, left, right] = [0.0, 90.0, -90.0].map(|a| halter.node(a, over));
+    let nape = halter.node_at(nape);
+    halter.curve(vec![front, left, nape, right, front]);
+    for angle in [20.0, 160.0] {
+        halter.piece(angle, waist + 20.0);
+    }
+    assert_eq!(halter.hangs_at(), None, "round the neck");
 }
 
 /// A skirt and a top apart in one document are two garments: the skirt hangs from the waist as it

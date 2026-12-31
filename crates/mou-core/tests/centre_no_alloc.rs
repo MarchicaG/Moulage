@@ -10,6 +10,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -29,9 +31,6 @@ use mou_pattern::seams::{SeamInput, SeamTable, seams};
 /// buffers have grown: as for a piece that is not (`allowance_no_alloc.rs`).
 const UNION_BLOCKS: u64 = 8;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
@@ -47,7 +46,10 @@ struct Part {
     sewn: Vec<Option<CentreKind>>,
 }
 
-#[test]
+fn main() {
+    alone::run(the_centre_allocates_only_inside_the_union);
+}
+
 #[allow(clippy::too_many_lines)]
 fn the_centre_allocates_only_inside_the_union() {
     let _profiler = dhat::Profiler::builder().testing().build();

@@ -7,6 +7,8 @@
 //! concurrently.
 
 mod allowance_common;
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 
 use allowance_common::piece_of;
 use glam::DVec2;
@@ -15,10 +17,10 @@ use mou_pattern::piece::RimKind;
 use mou_pattern::rings::{RingPiece, Rings, rings};
 use mou_pattern::seams::{Seam, SeamKind, SeamSide, SeamTable};
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(nothing_is_allocated_once_the_buffers_have_grown);
+}
 
-#[test]
 fn nothing_is_allocated_once_the_buffers_have_grown() {
     let v = DVec2::new;
     let free = RimKind::Seam { region: 9 };

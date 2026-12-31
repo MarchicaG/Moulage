@@ -119,6 +119,7 @@ use crate::refs::LandmarkKey;
 use crate::scene::body::BodyScene;
 use crate::scene::collars::GarmentCollar;
 use crate::scene::curves::ClockMs;
+use crate::scene::elastics::ElasticAt;
 use crate::scene::lattice::{self, PLAIN_DIAGONALS};
 use crate::scene::pattern::PatternScene;
 use crate::scene::smooth::{Around, AroundWork};
@@ -1337,6 +1338,14 @@ impl DrapeScene {
                         (PatternEdgeKind::Free, Some(g)) => g.from_mm / g.to_mm,
                         _ => 1.0,
                     }));
+            }
+            // The elastic in a hem holds it as long as the arm or the leg, whatever it is opened by.
+            for on in view.elastic_edges.iter().filter(|e| e.piece == id) {
+                let own = view.elastics.get(on.band as usize);
+                let own = own.filter(|e| e.at != ElasticAt::Waist);
+                if let (Some(own), Some(ratio)) = (own, slot.gather.get_mut(on.edge as usize)) {
+                    *ratio = own.ratio.max(1.0);
+                }
             }
             if let Some(kinds) = pattern.centre_kinds(id) {
                 slot.centre.extend_from_slice(kinds);

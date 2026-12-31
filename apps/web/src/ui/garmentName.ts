@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import type { ExampleName } from '../core/examples';
+import { catalog } from '../i18n';
+import { strings } from '../strings';
 import { displayName, pageStorage, type WorkStorage } from './fileLogic';
 
 /** Next to the saved work in `localStorage`: the name is not part of the document of the core. */
@@ -14,6 +17,11 @@ export function cleanName(text: string): string {
 /** "gonna-estiva.mou.json" gives "gonna estiva". */
 export function nameFromFile(file: string): string {
   return displayName(file).replace(/[-_]+/g, ' ').trim().slice(0, NAME_MAX);
+}
+
+/** The name is one an example brought, in either language: nobody typed it for this garment. */
+function isExampleTitle(text: string): boolean {
+  return Object.values(catalog).some((c) => Object.values<string>(c.example).includes(text));
 }
 
 let name = '';
@@ -50,9 +58,13 @@ export const garmentName = {
     name = cleanName(text).slice(0, NAME_MAX);
     for (const l of listeners) l();
   },
-  /** An opened file proposes its name only when there is none. */
+  /** An example takes the place of the garment, so it takes the name too, in the language in use. */
+  fromExample(example: ExampleName, storage: WorkStorage | null = pageStorage()): void {
+    garmentName.set(strings.example[example], storage);
+  },
+  /** An opened file proposes its name only when there is none, or the one of an example opened before. */
   proposeFrom(file: string, storage: WorkStorage | null = pageStorage()): void {
-    if (name.trim() === '') garmentName.set(nameFromFile(file), storage);
+    if (name.trim() === '' || isExampleTitle(name)) garmentName.set(nameFromFile(file), storage);
   },
 };
 

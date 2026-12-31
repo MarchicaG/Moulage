@@ -353,6 +353,7 @@ impl Buffers {
                 uniforms: &self.field_uniforms,
                 view: &self.field,
             }),
+            rest: None,
         }
     }
 

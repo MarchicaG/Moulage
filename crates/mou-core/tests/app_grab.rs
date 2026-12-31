@@ -30,11 +30,17 @@ use mou_sim::cross::{CrossWork, crossings, weld_classes};
 use mou_sim::grab::PickHit;
 
 const GONNA: &str = include_str!("../../../tests/golden/gonna-piega/project.json");
+const VOLANT: &str = include_str!("../../../tests/golden/gonna-volant/project.json");
 const SIZE: PhysicalSize = PhysicalSize::new(600, 800);
 
 /// The skirt at rest, and where it is.
 fn skirt() -> Option<(App, Clock, Vec<Vec3>)> {
-    let mut app = app_sized(gpu_or_skip()?, GONNA, SIZE, 44);
+    worn(GONNA)
+}
+
+/// The garment of `json` at rest, and where it is.
+fn worn(json: &str) -> Option<(App, Clock, Vec<Vec3>)> {
+    let mut app = app_sized(gpu_or_skip()?, json, SIZE, 44);
     app.set_drape_speed(4.0);
     let mut clock = Clock(0.0);
     app.engine_mut().submit(Command::SetWorn { on: true });
@@ -266,6 +272,49 @@ fn a_click_does_not_wake_it_and_a_cancel_lets_go() {
     assert!(!app.cloth().expect("on the GPU").holds());
     clock.until_still(&mut app);
     assert_eq!(*app.engine().camera(), camera);
+}
+
+/// A garment with a flounce falls with its two halves the image of each other
+/// (`mou_sim::mirror`) until the hand takes the cloth: what is pulled on one side is not undone
+/// on the other, nor once it is let go. Put on again it falls as one again. A garment without
+/// a flounce never does.
+#[test]
+fn a_flounce_in_the_hand_falls_free() {
+    let Some((app, ..)) = skirt() else {
+        return;
+    };
+    assert!(!app.cloth().expect("on the GPU").mirrors(), "no flounce");
+
+    let Some((mut app, mut clock, rest)) = worn(VOLANT) else {
+        return;
+    };
+    assert!(app.cloth().expect("on the GPU").mirrors());
+    let from = on_the_skirt(&app, &rest);
+    pointer(&mut app, PointerPhase::Down, PointerRole::Tool, 1, from);
+    for i in 1..=10_u8 {
+        let at = from + 4.0 * f32::from(i);
+        pointer(&mut app, PointerPhase::Move, PointerRole::Tool, 1, at);
+        clock.frame(&mut app);
+    }
+    assert!(app.cloth().expect("on the GPU").holds());
+    assert!(!app.cloth().expect("on the GPU").mirrors(), "in the hand");
+    pointer(
+        &mut app,
+        PointerPhase::Up,
+        PointerRole::Tool,
+        1,
+        from + 40.0,
+    );
+    clock.frame(&mut app);
+    assert!(!app.cloth().expect("on the GPU").holds());
+    clock.until_still(&mut app);
+    assert!(!app.cloth().expect("on the GPU").mirrors(), "let go");
+
+    app.set_drape_speed(4.0);
+    app.engine_mut().submit(Command::Redrape {});
+    clock.frame(&mut app);
+    clock.until_still(&mut app);
+    assert!(app.cloth().expect("on the GPU").mirrors(), "put on again");
 }
 
 #[test]

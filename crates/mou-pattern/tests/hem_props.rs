@@ -1096,6 +1096,7 @@ fn band_opened(slant: f64, fan: f64) -> [[f64; 2]; 2] {
     let rigid = Rigid {
         centre: &[],
         legs: &[],
+        rise: &[],
     };
     spread_to_fan(&mut open, HEM, fan, rigid, &mut SpreadWorkspace::new()).expect("a fan");
     // Along the chords of the hem too, eight places on each.

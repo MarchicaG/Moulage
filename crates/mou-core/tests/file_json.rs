@@ -45,7 +45,7 @@ const GOLDEN: [(&str, &str); 7] = [
 ];
 
 /// A project file of each schema up to [`FILE_SCHEMA`], as that schema wrote it: the
-/// reference skirt of M3-T01 (schema 1).
+/// reference skirt of M3-T01 (schema 1), the same with an elastic at its waist (schema 2, M11).
 fn fixture(schema: u32) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(format!("tests/data/file/schema-{schema}.mou.json"));
@@ -121,9 +121,9 @@ fn the_golden_garments_go_round_byte_for_byte() {
 
 #[test]
 fn every_schema_up_to_the_current_one_opens() {
-    // Schema 1 is the first: when it rises, schema 1 keeps opening through a migration.
+    // When it rises, the ones before keep opening through a migration.
     assert_eq!(
-        FILE_SCHEMA, 1,
+        FILE_SCHEMA, 2,
         "a new schema needs its migration and its file"
     );
     let mut engine = Engine::new();
@@ -139,6 +139,8 @@ fn every_schema_up_to_the_current_one_opens() {
         let u = update(&mut engine);
         assert_eq!(refusal(&u), None, "schema {schema}");
         assert_eq!(engine.document(), &doc, "schema {schema}");
+        let again = write(&doc, engine.body_stamp());
+        assert_eq!(again, fixture(schema), "schema {schema}: the same bytes");
     }
 }
 
@@ -528,6 +530,70 @@ fn collars_and_cuffs_go_round_and_hostile_ones_are_refused() {
     }
 }
 
+/// The elastics (M11): the width alone is in the list of the bands, under schema 2, which the versions of
+/// before say is of a newer one instead of broken; a file
+/// without one has not a word of them and stays of schema 1, and undone and done again they give back the bytes.
+#[test]
+fn an_elastic_goes_round_and_a_hostile_one_is_refused() {
+    let mut engine = Engine::new();
+    let body = engine.body_stamp();
+    let doc: Document = serde_json::from_str(GOLDEN[0].1).expect("the skirt");
+    let curve = doc.lines.curve_ids()[0];
+    let before = write(&doc, body);
+    assert!(!before.contains("elastic"));
+    engine.submit(Command::LoadDocument {
+        json: before.clone(),
+    });
+    engine.process();
+    let mm = Some(25.0);
+    let edit = Edit::SetElastic { curve, mm };
+    let put = engine.apply_line_edit(edit.clone(), None, mou_core::EditLabel::SetElastic);
+    put.expect("an elastic");
+    let file = write(engine.document(), body);
+    assert!(file.contains("\"schema\": 2"), "{file}");
+    assert!(before.contains("\"schema\": 1"), "{before}");
+    let value: serde_json::Value = serde_json::from_str(&file).expect("JSON");
+    let bands = &value["document"]["edges"]["bands"];
+    let kept = bands.as_array().expect("a list").iter();
+    let own = serde_json::json!({"curve": curve.0, "mm": 25.0, "kind": "elastic"});
+    assert_eq!(kept.filter(|b| **b == own).count(), 1, "{bands}");
+    round_trip(engine.document(), body).expect("round trip");
+    for (step, want) in [(Command::Undo {}, &before), (Command::Redo {}, &file)] {
+        engine.submit(step);
+        engine.process();
+        assert_eq!(&write(engine.document(), body), want);
+    }
+    update(&mut engine);
+    let doc = engine.document().clone();
+    // The edit alone would leave the garment with a zip nobody can open.
+    let gesture = None;
+    engine.submit(Command::Edit { edit, gesture });
+    let mut rejected = update(&mut engine).events.into_iter();
+    assert!(rejected.any(|e| matches!(
+        e,
+        Event::CommandRejected {
+            reason: RejectReason::Malformed,
+            ..
+        }
+    )));
+    assert_eq!(engine.document(), &doc);
+    let kind = "\"kind\": \"elastic\"";
+    for (from, to) in [
+        ("\"mm\": 25.0", "\"mm\": 9.9"),
+        ("\"mm\": 25.0", "\"mm\": 50.1"),
+        ("\"mm\": 25.0", "\"mm\": null"),
+        (kind, "\"kind\": \"rubber\""),
+        (kind, "\"kind\": \"elastic\", \"ratio\": 1.4"),
+    ] {
+        let json = file.replacen(from, to, 1);
+        assert_ne!(json, file, "the case must change the file");
+        engine.submit(Command::LoadDocument { json });
+        let refused = refusal(&update(&mut engine));
+        assert_eq!(refused, Some(DocumentRefusal::Invalid {}), "{to}");
+        assert_eq!(engine.document(), &doc);
+    }
+}
+
 /// The collars and the cuffs of a file are on the table with their line, whether they hold or not; one
 /// that does not changes nothing of the pieces.
 #[test]
@@ -894,8 +960,8 @@ fn a_newer_schema_and_another_body_are_refused() {
     let file = write(&doc, body);
     let cases = [
         (
-            file.replacen("\"schema\": 1", "\"schema\": 2", 1),
-            DocumentRefusal::Newer { schema: 2 },
+            file.replacen("\"schema\": 1", "\"schema\": 3", 1),
+            DocumentRefusal::Newer { schema: 3 },
         ),
         (
             write(

@@ -6,10 +6,10 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
-use mou_core::{Command, CurveId, Edit, Engine, GestureId, Mode};
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+use mou_core::{Command, CurveId, Edit, Engine, GestureId, Mode};
 
 const FRAMES: u32 = 240;
 /// Blocks of one cut line: 3 to 6 measured, by the shape of the piece.
@@ -32,7 +32,10 @@ fn run(engine: &mut Engine, edit: impl Fn(u32) -> Option<Edit>) -> (u32, u64) {
     (shown, dhat::HeapStats::get().total_blocks - before)
 }
 
-#[test]
+fn main() {
+    alone::run(a_garment_with_facings_allocates_only_its_cut_lines);
+}
+
 fn a_garment_with_facings_allocates_only_its_cut_lines() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

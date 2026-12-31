@@ -36,9 +36,10 @@ pub use app::{
 };
 pub use bands::{
     BAND_STEP_MM, Bands, BandsError, COLLAR_DEFAULT_MM, COLLAR_FALL_MAX_MM, COLLAR_FALL_MIN_MM,
-    CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, CUFF_HEIGHT_MIN_MM, FACING_DEFAULT_MM,
-    FACING_WIDTH_MAX_MM, FACING_WIDTH_MIN_MM, stepped_band, stepped_cuff, validate_band,
-    validate_collar, validate_cuff, validate_facing,
+    CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, CUFF_HEIGHT_MIN_MM, ELASTIC_END_MAX_MM, ELASTIC_END_MM,
+    ELASTIC_MAX_MM, ELASTIC_MIN_MM, ELASTIC_WAIST_MIN_MM, ELASTIC_WAIST_MM, FACING_DEFAULT_MM,
+    FACING_WIDTH_MAX_MM, FACING_WIDTH_MIN_MM, stepped_band, stepped_cuff, stepped_elastic,
+    validate_band, validate_collar, validate_cuff, validate_elastic, validate_facing,
 };
 pub use camera::Camera;
 pub use closures::{
@@ -83,17 +84,17 @@ pub use update::{
     BandProblem, BandView, BiasView, ButtonsNote, ButtonsShut, ClosureChip, ClosureEdgeView,
     ClosureEnd, ClosureLevel, ClosureMarkView, ClosureNote, ClosurePlace, ClosureProblem,
     ClosureView, CollarChip, CollarProblem, CollarView, CuffChip, CuffProblem, CuffView,
-    CurveProblem, CurveView, DrapeState, DrapeUnavailable, DrapeView, EntryEdgeView,
-    EntryRemedyView, EntryView, EntryWay, ExtraKind, ExtraPieceView, FabricView, FacingProblem,
-    FacingView, FlattenIssueKind, FlounceChip, FlounceProblem, FlounceView, FlyProblem, FlyView,
-    FoldProblem, GatherView, GpuStatus, GuideView, HemView, HistoryView, HoverKind,
-    InteractionView, LapProblem, LapView, LinesView, Lost, MeasurementView, NotPrintable,
-    OpeningView, PagesView, PassTimingView, PatternEdgeKind, PatternEdgeView, PatternPieceView,
-    PatternRefusal, PatternView, PdfPagesView, PerfView, PieceCut, PieceStatus, PieceView,
-    PiecesView, PocketChip, PocketProblem, PocketSides, PocketView, PrintMissing, PrintMissingWhy,
-    PrintWarning, SeamKind, SeamSideView, SeamView, SelectionView, SewingStepKind, SewingStepView,
-    SheetExtraView, SheetPieceView, SheetView, SizeCheck, SizeState, SizesRefusal, SizesView,
-    SnapKey, SnugNote, Span, SpareKind, SpareOpening, SpreadAsk, SpreadProblem, SystemView,
-    TapLosses, UiUpdate,
+    CurveProblem, CurveView, DrapeState, DrapeUnavailable, DrapeView, ElasticChip, ElasticProblem,
+    ElasticView, EntryEdgeView, EntryRemedyView, EntryView, EntryWay, ExtraKind, ExtraPieceView,
+    FabricView, FacingProblem, FacingView, FlattenIssueKind, FlounceChip, FlounceProblem,
+    FlounceView, FlyProblem, FlyView, FoldProblem, GatherView, GpuStatus, GuideView, HemView,
+    HistoryView, HoverKind, InteractionView, LapProblem, LapView, LinesView, Lost, MeasurementView,
+    NotPrintable, OpeningView, PagesView, PassTimingView, PatternEdgeKind, PatternEdgeView,
+    PatternPieceView, PatternRefusal, PatternView, PdfPagesView, PerfView, PieceCut, PieceStatus,
+    PieceView, PiecesView, PocketChip, PocketProblem, PocketSides, PocketView, PrintMissing,
+    PrintMissingWhy, PrintWarning, SeamKind, SeamSideView, SeamView, SelectionView, SewingStepKind,
+    SewingStepView, SheetExtraView, SheetPieceView, SheetView, SizeCheck, SizeState, SizesRefusal,
+    SizesView, SnapKey, SnugNote, Span, SpareKind, SpareOpening, SpreadAsk, SpreadProblem,
+    SystemView, TapLosses, UiUpdate,
 };
 pub use view::Viewport;

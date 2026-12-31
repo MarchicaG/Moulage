@@ -191,6 +191,7 @@ fn no_pass_binds_more_than_eight_storage_buffers() {
         ("collide", 2),
         ("velocity", 2),
         ("weld_speeds", 3),
+        ("mirror", 3),
         ("normals", 5),
     ];
     assert_eq!(PASSES.len(), counts.len());
@@ -438,7 +439,8 @@ fn a_strip_is_the_one_of_the_stand_ins_to_the_byte() {
     for diagonals in [Diagonals::Same, Diagonals::Alternate] {
         let sheet = Sheet::new(6, 55, 10.0, diagonals);
         let n = sheet.vertex_count() as u32;
-        // Pairs along the two long sides (a tube), a vertex in three links, and a cord.
+        // Pairs along the two long sides (a tube), and a vertex in four cords: none where a
+        // pair ends, which the garment would solve once more and the stand-ins do not.
         let mut links: Vec<Link> = (5..50)
             .map(|j| Link {
                 a: sheet.index(0, j) as u32,
@@ -447,9 +449,9 @@ fn a_strip_is_the_one_of_the_stand_ins_to_the_byte() {
                 rest1: 0.0,
             })
             .collect();
-        for b in [n - 1, n - 3, 10] {
+        for b in [n - 1, n - 3, 10, 20] {
             links.push(Link {
-                a: sheet.index(0, 7) as u32,
+                a: sheet.index(0, 2) as u32,
                 b,
                 rest0: 25.0,
                 rest1: 12.5,
@@ -708,7 +710,7 @@ fn a_garment_of_several_pieces_is_one_cloth() {
         for (i, uv) in mesh.fabric.iter().enumerate() {
             let rest = garment.rest[v0 + i];
             assert_eq!(rest.uv, [uv.x as f32, uv.y as f32]);
-            assert_eq!((rest.piece, rest.pad), (pieces[k].piece, 0));
+            assert_eq!((rest.piece, rest.twin), (pieces[k].piece, 0));
         }
         for (j, tri) in mesh.triangles.iter().enumerate() {
             let packed = &garment.indices[3 * (t0 + j)..3 * (t0 + j + 1)];
@@ -775,14 +777,18 @@ fn a_garment_of_several_pieces_is_one_cloth() {
         assert!(sum.abs() < 1e-6 && hinge.k.iter().all(|k| k.is_finite()));
     }
 
-    // The links are those given, grouped: every one once, at its source.
-    assert_eq!(garment.links.len(), links.len());
+    // The links are those given, grouped: every one once, at its source; then the seam that
+    // ends on the cord once more, in a colour of its own
+    // (`a_pair_that_a_later_link_opens_is_solved_again_last`).
+    assert_eq!(garment.links.len(), links.len() + 1);
     let mut seen = vec![false; links.len()];
     for (link, &source) in garment.links.iter().zip(&garment.link_source) {
         assert_eq!(*link, links[source as usize]);
+    }
+    for &source in &garment.link_source[..links.len()] {
         assert!(!std::mem::replace(&mut seen[source as usize], true));
     }
-    assert_eq!(garment.link_colors.len() - 1, 2, "a cord takes two colours");
+    assert_eq!(garment.link_colors.len() - 1, 3, "a cord takes two colours");
     println!(
         "{n} vertices, {t} triangles: {} colours of triangles, {} of links",
         garment.tri_colors.len() - 1,
@@ -810,6 +816,61 @@ fn a_garment_of_several_pieces_is_one_cloth() {
     );
     assert!(state.is_finite());
     assert!(state.pos.iter().all(|p| p.y < 1000.0));
+}
+
+/// A seam pair that a link solved after it moves at one end is solved once more, in a colour of
+/// its own after all the others: here the seam that ends on a cord, whose two ends the cords pull
+/// apart along the border after the pair has closed them. Every link is in the colours before
+/// it once, as without; the links of the last colour share no vertex; a garment where no pair
+/// has a later link at an end has no such colour.
+#[test]
+fn a_pair_that_a_later_link_opens_is_solved_again_last() {
+    let (meshes, links) = garment_parts();
+    let pieces = pieces_of(&meshes);
+    let start = flat(&pieces);
+    let garment = packed(&input(&pieces, &start, &links));
+    #[allow(clippy::float_cmp)] // a weld ends at exactly 0, a cord does not
+    let cord = |l: &Link| l.rest1 != 0.0;
+    let has = |l: &Link, v: u32| l.a == v || l.b == v;
+    let last = garment.link_colors[garment.link_colors.len() - 2] as usize;
+    assert_eq!(last, links.len(), "every link once before the last colour");
+    let mut once = garment.link_source[..last].to_vec();
+    once.sort_unstable();
+    assert!(once.iter().copied().eq(0..links.len() as u32));
+
+    let (sweep, again) = garment.links.split_at(last);
+    for (&k, link) in garment.link_source[last..].iter().zip(again) {
+        assert_eq!(*link, links[k as usize]);
+    }
+    let mut ends: Vec<u32> = again.iter().flat_map(|l| [l.a, l.b]).collect();
+    ends.sort_unstable();
+    assert!(ends.windows(2).all(|w| w[0] != w[1]), "one colour");
+    for (at, link) in sweep.iter().enumerate() {
+        let later = |v: u32| sweep[at + 1..].iter().any(|l| has(l, v));
+        let opened = !cord(link) && (later(link.a) || later(link.b));
+        if again.contains(link) {
+            assert!(opened, "{link:?} is left closed by the sweep");
+        } else if opened {
+            let taken = again.iter().any(|l| has(l, link.a) || has(l, link.b));
+            assert!(taken, "{link:?} is opened and not solved again");
+        }
+    }
+    let on_cord = |v: u32| links.iter().any(|l| cord(l) && has(l, v));
+    assert!(
+        again.iter().any(|l| on_cord(l.a) || on_cord(l.b)),
+        "the test garment has a seam that ends on its cord"
+    );
+
+    let pairs: Vec<Link> = links.iter().copied().filter(|l| !cord(l)).collect();
+    let alone = |v: u32| pairs.iter().filter(|l| has(l, v)).count() == 1;
+    assert!(pairs.iter().all(|l| alone(l.a) && alone(l.b)));
+    let plain = packed(&input(&pieces, &start, &pairs));
+    assert_eq!(
+        plain.links.len(),
+        pairs.len(),
+        "no later link, no link twice"
+    );
+    assert_eq!(plain.link_colors.last(), Some(&(pairs.len() as u32)));
 }
 
 /// Wrapped round a cylinder of 200 mm along the warp, the normals point outwards.

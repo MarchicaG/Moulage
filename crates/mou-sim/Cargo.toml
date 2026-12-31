@@ -50,3 +50,55 @@ required-features = ["gpu"]
 
 [lints]
 workspace = true
+
+# Counted by dhat over the whole process, so without the threads of the harness
+# (`tests/alloc/alone.rs`).
+[[test]]
+name = "cpu_no_alloc"
+harness = false
+
+[[test]]
+name = "cpu_touch_no_alloc"
+harness = false
+
+[[test]]
+name = "cross_no_alloc"
+harness = false
+
+[[test]]
+name = "gpu_normals_no_alloc"
+harness = false
+required-features = ["gpu"]
+
+[[test]]
+name = "gpu_solver_no_alloc"
+harness = false
+required-features = ["gpu"]
+
+[[test]]
+name = "loops_no_alloc"
+harness = false
+
+[[test]]
+name = "mesh_no_alloc"
+harness = false
+
+[[test]]
+name = "pack_no_alloc"
+harness = false
+
+[[test]]
+name = "place_no_alloc"
+harness = false
+
+[[test]]
+name = "sdf_no_alloc"
+harness = false
+
+[[test]]
+name = "sew_no_alloc"
+harness = false
+
+[[test]]
+name = "sim_flounce_no_alloc"
+harness = false

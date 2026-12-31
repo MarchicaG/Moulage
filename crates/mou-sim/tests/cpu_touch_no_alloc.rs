@@ -2,78 +2,29 @@
 //! `CONTRIBUTING.md`: no allocation in the frame loop): nothing, the refresh of the list
 //! included, once the list has seen the garment.
 //!
-//! The blocks are counted for the thread that allocates them: the harness has a thread of
-//! its own that keeps its books while the test runs, and under load its blocks fell
-//! between two readings of a counter of the whole process (seen once in the pool of
-//! `scripts/check.mjs`: 3 blocks in the first case).
+//! A test binary of its own with a single test: dhat's global allocator counts every block
+//! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod cpu_common;
 mod touch_common;
-
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 
 use glam::Vec3;
 use mou_sim::cpu::{CLOTH_THICKNESS_MM, Fabric, PlaneCollider, Settings, StrainScheme};
 use mou_sim::touch::{TOUCH_NONE, TOUCH_REFRESH, TOUCH_THICKNESS_MM};
 use touch_common::{book, stacked_of};
 
-/// The allocator of the system, counting the blocks each thread asks for.
-struct PerThread;
-
-thread_local! {
-    /// Blocks this thread has allocated, grown ones included. No destructor and a
-    /// constant start: reading it allocates nothing.
-    static BLOCKS: Cell<u64> = const { Cell::new(0) };
-}
-
-fn count() {
-    // A thread that is being torn down has no counter left: its blocks are not ours.
-    let _ = BLOCKS.try_with(|blocks| blocks.set(blocks.get() + 1));
-}
-
-/// Blocks the calling thread has allocated so far.
 fn blocks() -> u64 {
-    BLOCKS.with(Cell::get)
+    dhat::HeapStats::get().total_blocks
 }
 
-// SAFETY: every method hands the same arguments to `System`, whose contract is the one
-// asked of this; the counter is a thread-local `Cell` that neither allocates nor unwinds.
-#[allow(unsafe_code)]
-unsafe impl GlobalAlloc for PerThread {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        count();
-        // SAFETY: the caller's contract for `alloc` is `System`'s.
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        count();
-        // SAFETY: as above.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        count();
-        // SAFETY: `ptr` came from this allocator, that is from `System`, with `layout`.
-        unsafe { System.realloc(ptr, layout, new_size) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: as above.
-        unsafe { System.dealloc(ptr, layout) }
-    }
+fn main() {
+    alone::run(a_step_with_the_contact_allocates_nothing);
 }
 
-#[global_allocator]
-static ALLOC: PerThread = PerThread;
-
-#[test]
 fn a_step_with_the_contact_allocates_nothing() {
-    // The counter counts.
-    let before = blocks();
-    drop(std::hint::black_box(Vec::<u8>::with_capacity(8)));
-    assert_eq!(blocks(), before + 1);
+    let _profiler = dhat::Profiler::builder().testing().build();
     let fabric = Fabric::TELA;
     let floor = PlaneCollider {
         point: Vec3::ZERO,

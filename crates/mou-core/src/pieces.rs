@@ -611,7 +611,7 @@ pub enum EdgesError {
 /// crate::Document::symmetry)); their settings stay, dormant, while it is off.
 ///
 /// The closures ([`Closures`], M8-T08) name a line of the user or a centre; their rules are
-/// in their own module. So are those of the waistbands, the facings, the collars and the cuffs ([`Bands`], M8-T14), which name a line
+/// in their own module. So are those of the waistbands, the facings, the collars, the cuffs and the elastics ([`Bands`], M8-T14), which name a line
 /// of the user, and those of the one flounce of the garment ([`Flounces`], M8).
 ///
 /// Settings refer to pieces and lines by id and outlive them: when a piece or a line goes
@@ -734,7 +734,7 @@ impl Edges {
         &self.closures
     }
 
-    /// The waistbands (M8-T14), the facings (M8), the collars and the cuffs (M10) of the lines,
+    /// The waistbands (M8-T14), the facings (M8), the collars, the cuffs (M10) and the elastics (M11) of the lines,
     /// orphans included.
     pub fn bands(&self) -> &Bands {
         &self.bands
@@ -1053,6 +1053,12 @@ impl Edges {
     pub(crate) fn set_cuff(&mut self, curve: CurveId, mm: Option<f64>) -> Option<Edit> {
         let old = self.bands.set_cuff(curve, mm);
         changed(old, mm).then_some(Edit::SetCuff { curve, mm: old })
+    }
+
+    /// Sets the elastic of `curve`, both checked by the document; `None` takes it away.
+    pub(crate) fn set_elastic(&mut self, curve: CurveId, mm: Option<f64>) -> Option<Edit> {
+        let old = self.bands.set_elastic(curve, mm);
+        changed(old, mm).then_some(Edit::SetElastic { curve, mm: old })
     }
 
     /// Makes `flounce` on `curve`, both checked by the document, the one flounce of the garment,

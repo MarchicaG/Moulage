@@ -8,6 +8,7 @@ import type { ClosureView } from "./ClosureView";
 import type { CollarView } from "./CollarView";
 import type { CuffView } from "./CuffView";
 import type { CurveId } from "./CurveId";
+import type { ElasticView } from "./ElasticView";
 import type { EntryView } from "./EntryView";
 import type { ExtraPieceView } from "./ExtraPieceView";
 import type { FabricView } from "./FabricView";
@@ -188,6 +189,15 @@ cuffs?: Array<CuffView>,
  * `cuffs`.
  */
 cuffEdges?: Array<BandEdgeView>, 
+/**
+ * The elastics the user asked for (M11), by line, those of lines without a free edge left out.
+ * Absent without any, like the edges.
+ */
+elastics?: Array<ElasticView>, 
+/**
+ * The edges of the pieces they hold, as `band_edges`: `band` is the index in `elastics`.
+ */
+elasticEdges?: Array<BandEdgeView>, 
 /**
  * The pockets the user asked for (M8), by line, those of lines that take none left out.
  * Absent without any.

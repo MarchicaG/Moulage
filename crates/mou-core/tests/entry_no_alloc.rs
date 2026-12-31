@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "common/entry_garment.rs"]
 mod entry_garment;
@@ -15,9 +17,6 @@ mod sim_garment;
 use entry_garment::EntryGarment;
 use mou_core::scene::entry::{EntryOpenings, EntryWork, Verdict, check};
 use mou_core::{CentreKind, Command, CurveId, EdgeKey, Edit, Engine, PieceId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 /// Both centres of every piece on the fold.
 fn fold(engine: &mut Engine) {
@@ -35,7 +34,10 @@ fn fold(engine: &mut Engine) {
     assert!(engine.settle() < mou_core::SETTLE_MAX_UPDATES);
 }
 
-#[test]
+fn main() {
+    alone::run(the_check_allocates_nothing);
+}
+
 fn the_check_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let garments: Vec<_> = ["abito-lungo", "tuta", "abito-monospalla", "gonna-guidata"]

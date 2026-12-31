@@ -31,3 +31,18 @@ describe('a small added piece', () => {
     expect(label('pocket', 'Sacco tasca sinistra, tagliare 2')).toBe('Sacco');
   });
 });
+
+describe('the casing of an elastic', () => {
+  it('has its name clear of its letter and no word on the fold it is written over', () => {
+    setLanguage('en');
+    // As the core gives it for an elastic of 25 mm: 82 mm wide, folded down its middle, sewn by its right edge.
+    const casing: ExtraPath = { ...piece('casing', 'Casing 1 of 2'), sizeMm: [82, 1034], centre: [41, 517], outlineD: 'M72 1024L72 10L10 10L10 1024Z', foldD: 'M41 1024L41 10', fold: [[41, 1024], [41, 10]], letterAt: [82, 560] };
+    const drawn = renderToStaticMarkup(createElement('svg', null, createElement(ExtraPiece, { piece: casing, scale: 0.33 })));
+    expect(drawn).toContain('data-testid="extra-fold-casing-0-0"');
+    expect(drawn).not.toContain('extra-fold-label');
+    const nameAt = /data-testid="extra-name-casing-0-0" transform="translate\(([\d.]+) ([\d.]+)\)/.exec(drawn);
+    expect(drawn).toContain('>Casing 1 of 2<');
+    // Narrow on screen: the name is in the upper part, the letter beside the middle of the edge.
+    expect(Number(nameAt?.[2])).toBeLessThan(560 - 200);
+  });
+});

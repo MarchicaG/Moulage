@@ -12,14 +12,16 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 mod sewing_steps;
 
 use glam::{DVec2, DVec3, Vec2, Vec3A};
+use mou_core::scene::elastics::ElasticAt;
 use mou_core::scene::entry::{Entry, NO_ROOM_MM, Verdict};
 use mou_core::{
-    BandEdgeView, CentreKind, Command, Copies, CurveId, CurveKind, Document, EdgeEnd, EdgeKey,
-    Edit, Engine, Event, FACING_DEFAULT_MM, FabricPreset, FlounceSpec, GestureId, Lost,
-    Measurement, Mode, NodeId, Paper, PatternEdgeKind, PatternTarget, PatternView, PieceId,
-    PieceStatus, PieceView, PointerDevice, PointerPhase, PointerRole, PrintWarning, RefLineKey,
-    SizeState, TapLosses, UiUpdate, ViewPreset,
+    BandEdgeView, CentreKind, Command, Copies, CurveId, CurveKind, Document, ELASTIC_WAIST_MM,
+    EdgeEnd, EdgeKey, Edit, Engine, Event, FACING_DEFAULT_MM, FabricPreset, FlounceSpec, GestureId,
+    Lost, Measurement, Mode, NodeId, Paper, PatternEdgeKind, PatternTarget, PatternView, PieceId,
+    PieceRef, PieceStatus, PieceView, PointerDevice, PointerPhase, PointerRole, PrintWarning,
+    RefLineKey, SizeState, TapLosses, UiUpdate, ViewPreset,
 };
+use mou_mesh::SurfacePoint;
 use mou_mesh::body::{PassageWorkspace, SizeRow, TrunkGirths};
 
 /// In place of a piece: the line is selected on the body.
@@ -96,9 +98,16 @@ pub struct Walk {
     /// The document as opened, and how many steps of the history were made before.
     start: (Box<Document>, usize),
     gesture: u32,
-    /// The last command of a drag that was left open: its `up`.
-    up: Option<Command>,
+    /// The last command of each drag that was left open: its `up`, one for each pointer still down.
+    up: Vec<Command>,
+    /// The cloth of the pieces taken away, that is of none since.
+    gone: Cloth,
+    /// The last size worn.
+    size: u32,
 }
+
+/// Places of the body, each with the area round it, mm².
+type Cloth = Vec<(SurfacePoint, f64)>;
 
 pub fn golden(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -120,7 +129,7 @@ pub fn sewn(v: &PatternView, off: bool) -> Held {
         )*};
     }
     of!("zip" closures, "slit" slits, "pocket" pockets, "band" bands, "facing" facings,
-        "flounce" flounces, "collar" collars, "cuff" cuffs);
+        "flounce" flounces, "collar" collars, "cuff" cuffs, "elastic" elastics);
     let zip = |k: u32| v.closures[k as usize].curve.0;
     let flies = v.flies.iter().filter(|c| c.problem.is_some() == off);
     out.extend(flies.map(|c| ("fly", zip(c.closure))));
@@ -131,9 +140,45 @@ pub fn sewn(v: &PatternView, off: bool) -> Held {
     out
 }
 
-/// What is gone of `before`, as the program says it, and what goes without a word for it.
-fn lost(before: &Held, after: &Held) -> (Lost, Vec<(&'static str, u32)>) {
-    let (mut out, mut rest) = (Lost::default(), Vec::new());
+/// The centres left open without buttons.
+fn left_open(v: &PatternView) -> BTreeSet<u32> {
+    let edges = v.pieces.iter().flat_map(|p| &p.edges);
+    let open = edges.filter(|e| e.kind == PatternEdgeKind::CentreOpen);
+    let open: BTreeSet<u32> = open.map(|e| e.curve.0).collect();
+    let buttons = sewn(v, false);
+    let bare = |c: &u32| !buttons.contains(&("buttons", *c));
+    open.into_iter().filter(bare).collect()
+}
+
+/// The centres that open, with buttons or without.
+fn centres_undone(v: &PatternView) -> BTreeSet<u32> {
+    let buttons = sewn(v, false).into_iter().filter(|own| own.0 == "buttons");
+    let mut out = left_open(v);
+    out.extend(buttons.map(|own| own.1));
+    out
+}
+
+/// What the document has of each piece, but for where its seed is.
+fn settings(engine: &Engine) -> BTreeMap<u32, String> {
+    let doc = engine.document();
+    let edges = &doc.edges;
+    let of = |p: PieceRef<'_>| {
+        let own = |edge: &EdgeKey| edge.piece == p.id;
+        let allowances: Vec<_> = edges.allowances().filter(|(e, _)| own(e)).collect();
+        let centres: Vec<_> = edges.centres().filter(|(e, _)| own(e)).collect();
+        let spreads: Vec<_> = edges.spreads().filter(|(e, _)| own(e)).collect();
+        let gathered = edges.gathered_edges().iter().filter(|e| own(e));
+        let gathered: Vec<_> = gathered.collect();
+        let copies = doc.mirrored.copies(p.id);
+        let all = (p.name, copies, allowances, centres, spreads, gathered);
+        (p.id.0, format!("{all:?}"))
+    };
+    doc.pieces.iter().map(of).collect()
+}
+
+/// What is gone of `before`, as the program says it.
+fn lost(before: &Held, after: &Held) -> Lost {
+    let mut out = Lost::default();
     for &(kind, curve) in before.difference(after) {
         match kind {
             "zip" => out.zip |= !before.contains(&("fly", curve)),
@@ -145,10 +190,12 @@ fn lost(before: &Held, after: &Held) -> (Lost, Vec<(&'static str, u32)>) {
             "flounce" => out.flounce = true,
             "collar" => out.collar = true,
             "cuff" => out.cuff = true,
-            _ => rest.push((kind, curve)),
+            "buttons" => out.buttons = true,
+            "elastic" => out.elastic = true,
+            _ => panic!("no word for {kind}"),
         }
     }
-    (out, rest)
+    out
 }
 
 /// The line of what the border along `curve` has, of a list that says the edges it is sewn to.
@@ -178,7 +225,9 @@ impl Walk {
             engine,
             start,
             gesture: 100,
-            up: None,
+            up: Vec::new(),
+            gone: Vec::new(),
+            size: 42,
         };
         walk.mode(Mode::Pattern);
         walk.start = (
@@ -274,6 +323,20 @@ impl Walk {
             &v.collar_edges,
         );
         let cuff = own(&lines(&mut v.cuffs.iter().map(|b| b.curve)), &v.cuff_edges);
+        let elastics = lines(&mut v.elastics.iter().map(|b| b.curve));
+        // One that does not hold has no edges: the chip says whose the border is.
+        let refused = chips.elastic.map(|c| c.curve);
+        let refused = refused.filter(|c| elastics.contains(c));
+        let elastic = own(&elastics, &v.elastic_edges).or(refused);
+        // What takes the place of an elastic takes it off, in one step.
+        let no_elastic = |curve| Command::SetElastic {
+            curve,
+            mm: None,
+            gesture,
+        };
+        let holds = |c: &CurveId| sewn(v, false).contains(&("elastic", c.0));
+        let elastic_there = elastic.filter(holds);
+        let instead = elastic_there.map(no_elastic);
         let no_band = |c| edit(Edit::SetBand { curve: c, mm: None });
         let no_facing = |c| edit(Edit::SetFacing { curve: c, mm: None });
         let no_collar = |curve| Command::SetCollar {
@@ -342,11 +405,8 @@ impl Walk {
                 } else if v.waist.contains(&curve) {
                     let mm = Some(40.0);
                     let put = edit(Edit::SetBand { curve, mm });
-                    (
-                        true,
-                        said.band,
-                        facing.map(no_facing).into_iter().chain([put]).collect(),
-                    )
+                    let off = instead.into_iter().chain(facing.map(no_facing));
+                    (true, said.band, off.chain([put]).collect())
                 } else {
                     return None;
                 }
@@ -357,11 +417,8 @@ impl Walk {
                 } else if v.faceable.contains(&curve) {
                     let mm = Some(FACING_DEFAULT_MM);
                     let put = edit(Edit::SetFacing { curve, mm });
-                    (
-                        true,
-                        said.facing,
-                        band.map(no_band).into_iter().chain([put]).collect(),
-                    )
+                    let off = instead.into_iter().chain(band.map(no_band));
+                    (true, said.facing, off.chain([put]).collect())
                 } else {
                     return None;
                 }
@@ -386,6 +443,14 @@ impl Walk {
                 {
                     return None;
                 }
+                if kind == "bias" {
+                    return Some(Offer {
+                        on: false,
+                        said: said.bias.unwrap_or_default(),
+                        cmds: vec![Command::SetBias { curve, gesture }],
+                        instead: false,
+                    });
+                }
                 let mut cmds: Vec<_> = band.map(no_band).into_iter().collect();
                 cmds.extend(facing.filter(|_| kind != "facing").map(no_facing));
                 cmds.extend(collar.filter(|_| kind != "collar").map(no_collar));
@@ -406,10 +471,9 @@ impl Walk {
                 }
                 let said = match kind {
                     "facing" => said.facing,
-                    "collar" => said.collar,
-                    _ => None,
+                    _ => said.collar,
                 };
-                (kind != "bias", said, cmds)
+                (true, said, cmds)
             }
             "frontZip" => {
                 let chip = chips
@@ -422,7 +486,8 @@ impl Walk {
             "cuff" => {
                 if let Some(curve) = cuff {
                     let mm = None;
-                    (false, None, vec![Command::SetCuff { curve, mm, gesture }])
+                    let cmd = Command::SetCuff { curve, mm, gesture };
+                    (false, said.cuff, vec![cmd])
                 } else {
                     chips
                         .cuff
@@ -431,11 +496,22 @@ impl Walk {
                         return None;
                     }
                     let mm = Some(60.0);
-                    (
-                        true,
-                        said.cuff,
-                        vec![Command::SetCuff { curve, mm, gesture }],
-                    )
+                    let put = Command::SetCuff { curve, mm, gesture };
+                    (true, said.cuff, instead.into_iter().chain([put]).collect())
+                }
+            }
+            "elastic" => {
+                if let Some(curve) = elastic {
+                    (false, said.elastic, vec![no_elastic(curve)])
+                } else {
+                    let chip = chips.elastic.filter(|c| c.problem.is_none())?;
+                    let mm = match chip.at {
+                        ElasticAt::Waist => ELASTIC_WAIST_MM,
+                        _ => chip.min_mm,
+                    };
+                    let (curve, mm) = (chip.curve, Some(mm));
+                    let put = Command::SetElastic { curve, mm, gesture };
+                    (true, said.elastic, vec![put])
                 }
             }
             _ => panic!("no switch {kind}"),
@@ -444,6 +520,7 @@ impl Walk {
             on,
             said: said.unwrap_or_default(),
             cmds,
+            instead: on && elastic_there.is_some() && ["band", "facing", "cuff"].contains(&kind),
         })
     }
 
@@ -459,7 +536,9 @@ impl Walk {
             return Ok(());
         };
         self.mode(Mode::Pattern);
-        let (before, worn) = (sewn(self.view(), false), self.way_in());
+        let before = sewn(self.view(), false);
+        let (was, worn) = (self.engine.document().clone(), self.way_in());
+        let was_open = left_open(self.view());
         let wrong = self.wrong_lines();
         if piece == BODY {
             self.mode(Mode::Lines);
@@ -472,12 +551,34 @@ impl Walk {
             self.engine.submit(Command::EndGesture { gesture });
         }
         self.settle();
+        // Taken back whole, and the chip says why.
+        if ["elastic", "zip"].contains(&kind) && offer.on && *self.engine.document() == was {
+            self.select(piece, curve);
+            let chips = self.engine.interaction();
+            let why = match kind {
+                "elastic" => chips.elastic.is_some_and(|c| c.problem.is_some()),
+                _ => chips.closure.is_some_and(|c| c.problem.is_some()),
+            };
+            self.mode(Mode::Pattern);
+            if why {
+                return Ok(());
+            }
+            return fault(
+                "refused",
+                format!("{kind} is offered, and nothing says why it is not there"),
+            );
+        }
         self.mode(Mode::Pattern);
         let after = sewn(self.view(), false);
-        let (mut is, rest) = lost(&before, &after);
+        let mut is = lost(&before, &after);
         let mut said = offer.said;
+        if kind == "elastic" {
+            // It sews the centres that reach its border.
+            let opened = left_open(self.view());
+            is.open = !is.buttons && was_open.difference(&opened).next().is_some();
+        }
         if !offer.on {
-            // What is switched off goes by itself, and the finish of a neckline for another.
+            // What is switched off goes by itself; the bias says what it takes the place of.
             match kind {
                 "zip" => (is.zip, is.fly) = (false, false),
                 "fly" => is.fly = false,
@@ -486,7 +587,8 @@ impl Walk {
                 "band" => is.band = false,
                 "flounce" => is.flounce = false,
                 "cuff" => is.cuff = false,
-                "bias" => (is.collar, is.facing, is.band) = (false, false, false),
+                "elastic" => is.elastic = false,
+                "bias" => {}
                 _ => (is.collar, is.facing) = (false, false),
             }
         } else if kind == "facing" {
@@ -497,20 +599,27 @@ impl Walk {
         if self.wrong_lines() > wrong {
             return Ok(());
         }
-        if is != said || !rest.is_empty() {
+        if is != said {
             return fault(
                 "unsaid",
                 format!(
-                    "{kind} on={}: said {}, gone {} {rest:?}",
+                    "{kind} on={}: said {}, gone {}",
                     offer.on,
                     words(said),
                     words(is)
                 ),
             );
         }
-        self.shut(worn.as_ref(), offer.on)?;
+        // Without the elastic it took the place of the wearer needs a zip, and the table offers it.
+        let entry = self.view().entry.as_ref();
+        if !(offer.instead && entry.is_some_and(|e| e.remedy.is_some())) {
+            self.shut(worn.as_ref(), offer.on)?;
+        }
         // Of the others the pattern says after the tap why they do not hold.
-        if offer.on && ["zip", "slit", "pocket", "flounce", "collar", "cuff"].contains(&kind) {
+        let named = [
+            "zip", "slit", "pocket", "flounce", "collar", "cuff", "elastic",
+        ];
+        if offer.on && named.contains(&kind) {
             let own = sewn(self.view(), true);
             if own.contains(&(kind, curve.0)) && !before.contains(&(kind, curve.0)) {
                 return fault("refused", format!("{kind} is offered and does not hold"));
@@ -557,47 +666,37 @@ impl Walk {
         let said = self.engine.interaction().losses.unwrap_or_default().buttons;
         let worn = self.way_in();
         let mut before = sewn(self.view(), false);
+        // Others in the place of those there: no loss.
+        before.remove(&("buttons", curve.0));
         let gesture = self.gesture();
         let mm = Some(mm);
+        let was = self.engine.document().clone();
         self.send(Command::SetButtons { curve, mm, gesture });
+        // Taken back whole, once the garment with them is known to let nobody in, and the chip says why.
+        if *self.engine.document() == was {
+            self.select(piece, curve);
+            if self.engine.interaction().buttons_shut.is_some() {
+                return Ok(());
+            }
+        }
         self.shut(worn.as_ref(), false)?;
         // The zip they make needless goes with them, and the line beside the garment says it.
         let zip = self.engine.interaction().buttons.and_then(|note| note.zip);
         if zip.is_some() {
             before.retain(|own| own.0 != "zip" || sewn(self.view(), false).contains(own));
         }
-        // Whether they hold is known when the centre has been laid straight: said is too much, not too
-        // little, where they do not.
-        let now = sewn(self.view(), false);
-        if sewn(self.view(), true).contains(&("buttons", curve.0)) {
-            let words = |lost: Lost| serde_json::to_value(lost).expect("json");
-            let (said, is) = (
-                words(said.unwrap_or_default()),
-                words(lost(&before, &now).0),
-            );
-            let is = is.as_object().expect("an object").iter();
-            if is
-                .clone()
-                .all(|(kind, gone)| *gone == false || said[kind] == true)
-            {
-                return Ok(());
-            }
-        }
         self.compare("buttons", &before, said)
     }
 
     fn compare(&self, tap: &str, before: &Held, said: Option<Lost>) -> Result<(), Fault> {
-        let (is, mut rest) = lost(before, &sewn(self.view(), false));
-        // Buttons that cannot stay down the other centre are said after the tap, with why.
-        let refused = sewn(self.view(), true);
-        rest.retain(|own| !refused.contains(own));
+        let is = lost(before, &sewn(self.view(), false));
         let said = said.unwrap_or_default();
-        if is == said && rest.is_empty() {
+        if is == said {
             return Ok(());
         }
         fault(
             "unsaid",
-            format!("{tap}: said {}, gone {} {rest:?}", words(said), words(is)),
+            format!("{tap}: said {}, gone {}", words(said), words(is)),
         )
     }
 
@@ -673,7 +772,7 @@ impl Walk {
                 target,
             };
             if k == 5 && open {
-                self.up = Some(cmd);
+                self.up.push(cmd);
                 break;
             }
             self.engine.submit(cmd);
@@ -716,7 +815,7 @@ impl Walk {
                 gesture,
             };
             if k == 7 && open {
-                self.up = Some(cmd);
+                self.up.push(cmd);
                 break;
             }
             self.engine.submit(cmd);
@@ -754,12 +853,26 @@ impl Walk {
     /// Whether the last line drawn begins and ends on one line: what it cuts out of it is an opening,
     /// a dart or a lower neckline, and no piece.
     ///
-    /// So does one that goes from a dart to the line the dart is of.
+    /// So does one that goes from a dart to the line the dart is of, and one that goes on beyond the line
+    /// it comes back to.
     fn opens(&self) -> bool {
         let lines = &self.engine.document().lines;
         let Some(own) = lines.curves().max_by_key(|c| c.id) else {
             return false;
         };
+        let notch = || {
+            let sides = self.view().pieces.iter().flat_map(|p| {
+                let on = |k: usize| p.edges[k % p.edges.len()].curve;
+                let n = p.edges.len();
+                let own = move |k: &usize| on(*k) == own.id;
+                (0..n).filter(own).map(move |k| [on(k + n - 1), on(k + 1)])
+            });
+            let mut sides = sides.peekable();
+            sides.peek().is_some() && sides.all(|[a, b]| a == b)
+        };
+        if notch() {
+            return true;
+        }
         if own.is_closed() {
             return false;
         }
@@ -775,7 +888,13 @@ impl Walk {
             let on = a.contains(&e.curve) || b.contains(&e.curve);
             on && e.kind == PatternEdgeKind::Dart
         });
-        dart || !a.is_disjoint(&b) || a.is_empty() || b.is_empty()
+        // Down to the centre, also where another line ends there.
+        let body = &self.engine.scene().body;
+        let centre = ends.into_iter().flatten().any(|end| {
+            let at = lines.node(end).and_then(|at| body.surface_point(at));
+            at.is_some_and(|p| p.position(body.topology(), body.positions()).x.abs() < 0.5)
+        });
+        dart || centre || !a.is_disjoint(&b) || a.is_empty() || b.is_empty()
     }
 
     /// The pieces that have an area of their own, larger than a gap between two lines, and the area.
@@ -783,6 +902,126 @@ impl Walk {
         let pieces = self.engine.pieces_view().pieces.iter();
         let own = pieces.filter(|p| p.status == PieceStatus::Ok && p.area_mm2 > LEFT_OUT_MM2);
         own.map(|p| (p.id.0, p.area_mm2)).collect()
+    }
+
+    /// Another body takes no piece away and changes no setting of one.
+    fn keeps(&self, had: &BTreeMap<u32, String>) -> Result<(), Fault> {
+        let now = settings(&self.engine);
+        let other = had.iter().find(|&(id, own)| now.get(id) != Some(own));
+        other.map_or(Ok(()), |(id, own)| {
+            fault("kept", format!("piece {id}: {own}, then {:?}", now.get(id)))
+        })
+    }
+
+    /// To `size` and back, in a copy: the pieces, their settings and their cloth are as they were.
+    fn round_trip(&mut self, size: u32) -> Result<(), Fault> {
+        let mut other = Self::open(Some(self.save()));
+        let from = std::mem::replace(&mut self.size, size);
+        let wear = |other: &mut Self, size: u32| {
+            let gesture = other.gesture();
+            other.send(Command::ApplySize { size, gesture });
+        };
+        // The measures may have changed since.
+        wear(&mut other, from);
+        let had = (settings(&other.engine), other.worn_pieces());
+        wear(&mut other, size);
+        wear(&mut other, from);
+        other.keeps(&had.0)?;
+        let now = other.worn_pieces();
+        if now != had.1 {
+            return fault(
+                "round trip",
+                format!("{from}, {size}, {from}: {:?}, then {now:?}", had.1),
+            );
+        }
+        Ok(())
+    }
+
+    /// The pieces that have an area, and it, cm².
+    fn worn_pieces(&self) -> Vec<(u32, String)> {
+        let views = self.engine.pieces_view().pieces.iter();
+        let worn = views.filter(|p| p.status == PieceStatus::Ok);
+        worn.map(|p| (p.id.0, format!("{:.0}", p.area_mm2 / 100.0)))
+            .collect()
+    }
+
+    /// The cloth of each piece that has an area.
+    fn cloth(&self) -> BTreeMap<u32, Cloth> {
+        let (body, pieces) = (&self.engine.scene().body, &self.engine.scene().pieces);
+        let mut out = BTreeMap::new();
+        let Some(mesh) = pieces.mesh() else {
+            return out;
+        };
+        let mut at: Vec<Vec3A> = Vec::new();
+        mesh.positions(body.topology(), body.positions(), &mut at);
+        for region in 0..mesh.region_count {
+            let Some(piece) = pieces.region_owner(region) else {
+                continue;
+            };
+            let faces = mesh.region_faces(region).iter().filter_map(|face| {
+                let parent = *mesh.parent.get(face.index())?;
+                let corners = mesh.topo.triangles()[face.index()];
+                let mut uv = [0.0; 2];
+                for v in corners {
+                    let corner = mesh.origin[v as usize].on_face(body.topology(), parent)?;
+                    uv[0] += corner.uv[0] / 3.0;
+                    uv[1] += corner.uv[1] / 3.0;
+                }
+                let [a, b, c] = corners.map(|v| at[v as usize]);
+                let mm2 = f64::from((b - a).cross(c - a).length() / 2.0);
+                Some((SurfacePoint::new(parent, uv)?, mm2))
+            });
+            out.insert(piece.0, faces.collect());
+        }
+        out
+    }
+
+    /// The cloth of a piece taken away comes back by an undo, a new line or a tap there, not as another
+    /// piece that leaves its own; a piece that a line no longer ends may well grow over it.
+    fn no_cloth_back(&mut self, step: &Step, before: &BTreeMap<u32, Cloth>) -> Result<(), Fault> {
+        if self.gone.is_empty() {
+            return Ok(());
+        }
+        let pieces = &self.engine.scene().pieces;
+        let Some(mesh) = pieces.mesh() else {
+            return Ok(());
+        };
+        let asked = matches!(
+            step,
+            Step::Undo | Step::Redo | Step::Zone(..) | Step::Trace(_) | Step::Stroke(..)
+        );
+        for p in &self.engine.pieces_view().pieces {
+            let Some(region) = pieces.region(p.id).filter(|_| p.status == PieceStatus::Ok) else {
+                continue;
+            };
+            let within = |cloth: &Cloth| -> f64 {
+                let here = cloth.iter().filter(|c| mesh.region_at(c.0) == Some(region));
+                here.map(|c| c.1).sum()
+            };
+            let back = within(&self.gone);
+            let own = before.get(&p.id.0);
+            let all: f64 = own.into_iter().flatten().map(|c| c.1).sum();
+            // A small piece may lose most of its cloth to another size: the area is still the one it had if
+            // more of it was its own than of the piece taken away.
+            let kept = own.map_or(0.0, within);
+            let left = kept <= 0.5 * all && kept < back;
+            if !asked && back > 0.5 * p.area_mm2 && left {
+                return fault(
+                    "back",
+                    format!(
+                        "piece {} has {:.0} cm² of a piece taken away",
+                        p.id.0,
+                        back / 100.0
+                    ),
+                );
+            }
+        }
+        let free = |p: SurfacePoint| {
+            let region = mesh.region_at(p);
+            region.is_none_or(|r| pieces.region_owner(r).is_none())
+        };
+        self.gone.retain(|c| free(c.0));
+        Ok(())
     }
 
     fn whole_pieces(&self) -> bool {
@@ -935,10 +1174,24 @@ impl Walk {
             trunk.measure(body.asset(), body.skin_positions(), work);
         }
         for (curve, mm) in hems {
+            // Where a piece was taken away a part of the line borders none, and what is left goes round
+            // nothing.
+            let bare = scene.pieces.mesh().is_some_and(|mesh| {
+                let owned = |r: &u32| scene.pieces.region_owner(*r).is_some();
+                let mut own = mesh.arcs.iter().filter(|a| a.curve == curve && !a.ignored);
+                own.any(|arc| !arc.sides.iter().any(owned))
+            });
+            if bare {
+                continue;
+            }
             // The line as traced and the hem as cut, its mean height, how far from the middle it is.
             let (mut traced, mut cut, mut rise, mut on_body) = (0.0, 0.0, 0.0, 0.0);
-            let mut far = 0.0_f64;
-            for p in &v.pieces {
+            let (mut far, mut whole) = (0.0_f64, false);
+            // Where the line is still a seam nothing hangs from it, and it is no part of the hem.
+            let hangs = |p: &&mou_core::PatternPieceView| {
+                p.edges.iter().any(|e| e.curve.0 == curve && e.hem)
+            };
+            for p in v.pieces.iter().filter(hangs) {
                 let pattern = &scene.pattern;
                 let (Some(mesh), Some(was), Some(is)) = (
                     pattern.mesh(p.id),
@@ -947,6 +1200,12 @@ impl Walk {
                 ) else {
                     continue;
                 };
+                // Neither one of a pair nor a half that its centre ends.
+                let views = self.engine.pieces_view().pieces.iter();
+                let pair = views
+                    .filter(|v| v.id == p.id)
+                    .any(|v| v.copies == Copies::MirroredPair);
+                whole |= !pair && !p.edges.iter().any(|e| e.curve.is_centre());
                 let mut pos: Vec<DVec3> = Vec::new();
                 mesh.positions(body.topology(), body.positions(), &mut pos);
                 let arcs = mesh.rim_arcs.iter().zip(&was.edges);
@@ -969,8 +1228,11 @@ impl Walk {
             let Some(line) = trunk.at(y).filter(|tape| far < 0.25 * tape) else {
                 continue;
             };
-            // All round the body, or the half of it that is cut twice; else it is no whole hem.
-            let round = [1.0, 2.0].into_iter();
+            // All round the body, or the half of it that is cut twice; else it is no whole hem. With the
+            // two sides alike every piece that is not whole is a half: a line that dips may be as long as
+            // the whole.
+            let halves = self.engine.document().symmetry && !whole;
+            let round = [1.0, 2.0].into_iter().filter(|n| !halves || *n > 1.0);
             let mut round = round.filter(|n| (0.85..1.25).contains(&(n * traced / line)));
             let (Some(times), Some(tape)) = (round.next(), trunk.at(y - mm)) else {
                 continue;
@@ -1041,6 +1303,10 @@ impl Walk {
         fault(rule, format!("{what}: {:?}", self.events()))
     }
 
+    fn verdict(&self) -> Option<Verdict> {
+        self.view().entry.as_ref().map(|e| e.verdict)
+    }
+
     /// Whether the garment is known to go on or not, and whether through an opening undone.
     fn known(&self) -> (bool, bool) {
         let entry = self.view().entry.as_ref();
@@ -1066,8 +1332,15 @@ impl Walk {
         asked.extend(bands.facings().map(|(c, _)| ("facing", c.0)));
         asked.extend(bands.collars().map(|(c, _)| ("collar", c.0)));
         asked.extend(bands.cuffs().map(|(c, _)| ("cuff", c.0)));
-        // One along a centre that is opened gives way to any other, and the tap said that it goes.
-        let flounce = edges.flounces().one().filter(|f| !f.on.is_centre());
+        asked.extend(bands.elastics().map(|(c, _)| ("elastic", c.0)));
+        // One along a centre that is folded or open gives way to any other, and the tap said that it goes;
+        // a line drawn on the centre is one too.
+        let centred = |on: CurveId| {
+            use PatternEdgeKind::{CentreOpen, Fold};
+            let mut own = v.pieces.iter().flat_map(|p| &p.edges);
+            on.is_centre() || own.any(|e| e.curve == on && matches!(e.kind, Fold | CentreOpen))
+        };
+        let flounce = edges.flounces().one().filter(|f| !centred(f.on));
         asked.extend(flounce.map(|f| ("flounce", f.on.0)));
         let (on, off) = (sewn(v, false), sewn(v, true));
         asked.retain(|own| {
@@ -1101,9 +1374,25 @@ impl Walk {
             self.mode(Mode::Pattern);
         }
         let ((_, undone), area) = (self.known(), self.worn_area());
+        let undone_at = centres_undone(self.view());
         let own = self.with_area();
+        let had = settings(&self.engine);
+        if let Step::Size(size) = *step
+            && !self.busy()
+        {
+            self.round_trip(size)?;
+        }
         let lines = self.engine.document().lines.curve_count();
         let settled = !self.busy();
+        let taken = match *step {
+            Step::DeletePiece(piece) => Some(piece),
+            _ => None,
+        };
+        let cloth = if taken.is_some() || !self.gone.is_empty() {
+            self.cloth()
+        } else {
+            BTreeMap::new()
+        };
         match *step {
             Step::Tap(kind, piece, curve) => self.tap(kind, piece, CurveId(curve))?,
             Step::Centre(kind, piece, curve) => self.centre(kind, piece, CurveId(curve))?,
@@ -1242,6 +1531,8 @@ impl Walk {
                 self.finish_gesture();
                 let mut other = self.reopened()?;
                 other.gesture = self.gesture;
+                other.gone = std::mem::take(&mut self.gone);
+                other.size = self.size;
                 *self = other;
             }
         }
@@ -1249,16 +1540,28 @@ impl Walk {
         if self.busy() {
             return Ok(());
         }
+        self.no_cloth_back(step, &cloth)?;
+        let there = |id: u32| self.engine.document().pieces.get(PieceId(id)).is_some();
+        if let Some(piece) = taken.filter(|&id| !there(id)) {
+            self.gone.extend(cloth.get(&piece).into_iter().flatten());
+        }
         // To open one more centre takes no way in away: there the check may well be unsure.
         let tapped = matches!(step, Step::Tap(..) | Step::Buttons(..))
             || matches!(step, Step::Centre(kind, ..) if *kind != "open");
         let draws = matches!(step, Step::Trace(_) | Step::Stroke(..));
-        self.rules(settled && tapped && undone)?;
+        // Nor to button one, with the others as they were; and an elastic says itself that it lets them in.
+        let still = undone_at.is_subset(&centres_undone(self.view()));
+        let more = matches!(step, Step::Buttons(..)) && still;
+        let pulled_on = self.view().elastics.iter().any(|e| e.problem.is_none());
+        self.rules(settled && tapped && undone && !more && !pulled_on)?;
         // The same lines on another body: no piece loses its area to another.
         let resized = matches!(
             step,
             Step::Size(_) | Step::Form(_) | Step::Ease(_) | Step::Measure(..)
         );
+        if resized {
+            self.keeps(&had)?;
+        }
         // A print that is blocked says why.
         if settled && resized && self.engine.guide_view().printable {
             // Where a line does not reach the other any more the two are one piece, with the cloth of both.
@@ -1302,7 +1605,7 @@ impl Walk {
     }
 
     fn finish_gesture(&mut self) {
-        if let Some(up) = self.up.take() {
+        for up in std::mem::take(&mut self.up) {
             self.send(up);
         }
         if let Some(gesture) = self.engine.history().open_gesture() {
@@ -1320,6 +1623,7 @@ impl Walk {
             match kind {
                 "band" => "band",
                 "cuff" => "cuff",
+                "elastic" => "elastic",
                 _ => "flounce",
             },
             curve.0,
@@ -1329,6 +1633,13 @@ impl Walk {
         let gesture = self.gesture();
         for mm in [mm + 5.0, mm] {
             let cmd = match kind {
+                "elastic" => {
+                    let own = self.view().elastics.iter().find(|e| e.curve == curve);
+                    // The slider goes from the narrowest there to the widest.
+                    let [min, most] = own.map_or([mm, mm], |e| e.at.widths_mm());
+                    let mm = Some(mm.clamp(min, most));
+                    Command::SetElastic { curve, mm, gesture }
+                }
                 "band" => Command::Edit {
                     edit: Edit::SetBand {
                         curve,
@@ -1390,8 +1701,10 @@ impl Walk {
             .iter()
             .all(|p| p.status == PieceStatus::Ok);
         // A tap that takes the way in away must say so; where only the measures counted, the check may
-        // well be unsure after it.
-        if undone && all_there && !self.known().0 {
+        // well be unsure after it. Unsure, it says with which zip the wearer surely gets in.
+        let entry = self.view().entry.as_ref();
+        let remedied = entry.is_some_and(|e| e.remedy.is_some());
+        if undone && all_there && !self.known().0 && !remedied {
             return fault(
                 "entry",
                 "the opening is gone, and nothing is said of how to get in",
@@ -1413,10 +1726,17 @@ impl Walk {
     }
 }
 
+/// Known to go on: an unsure check says nothing of who is shut out.
+fn wearable(verdict: Verdict) -> bool {
+    matches!(verdict, Verdict::Yes | Verdict::Just | Verdict::Stretch)
+}
+
 struct Offer {
     on: bool,
     said: Lost,
     cmds: Vec<Command>,
+    /// It takes the place of an elastic.
+    instead: bool,
 }
 
 fn key(piece: u32, curve: u32) -> EdgeKey {

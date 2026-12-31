@@ -54,7 +54,8 @@ tracing-subscriber.workspace = true
 [lints]
 workspace = true
 
-# Counted by dhat over the whole process: no libtest thread beside the measurement.
+# Counted by dhat over the whole process, so without the threads of the harness
+# (`tests/alloc/alone.rs`): the `no_alloc` tests, here and at the end.
 [[test]]
 name = "no_alloc"
 harness = false
@@ -80,3 +81,107 @@ required-features = ["gpu"]
 [[example]]
 name = "make_garments"
 required-features = ["gpu"]
+
+[[test]]
+name = "allowance_no_alloc"
+harness = false
+
+[[test]]
+name = "bands_no_alloc"
+harness = false
+
+[[test]]
+name = "centre_no_alloc"
+harness = false
+
+[[test]]
+name = "closures_no_alloc"
+harness = false
+
+[[test]]
+name = "collars_no_alloc"
+harness = false
+
+[[test]]
+name = "cuffs_no_alloc"
+harness = false
+
+[[test]]
+name = "drape_no_alloc"
+harness = false
+
+[[test]]
+name = "entry_no_alloc"
+harness = false
+
+[[test]]
+name = "export_no_alloc"
+harness = false
+
+[[test]]
+name = "facings_no_alloc"
+harness = false
+
+[[test]]
+name = "file_no_alloc"
+harness = false
+
+[[test]]
+name = "flatten_job_no_alloc"
+harness = false
+
+[[test]]
+name = "flatten_no_alloc"
+harness = false
+
+[[test]]
+name = "flounces_no_alloc"
+harness = false
+
+[[test]]
+name = "fly_no_alloc"
+harness = false
+
+[[test]]
+name = "fold_no_alloc"
+harness = false
+
+[[test]]
+name = "hem_no_alloc"
+harness = false
+
+[[test]]
+name = "language_no_alloc"
+harness = false
+
+[[test]]
+name = "laps_no_alloc"
+harness = false
+
+[[test]]
+name = "outline_no_alloc"
+harness = false
+
+[[test]]
+name = "piece_no_alloc"
+harness = false
+
+[[test]]
+name = "pockets_no_alloc"
+harness = false
+
+[[test]]
+name = "seams_no_alloc"
+harness = false
+
+[[test]]
+name = "sizes_no_alloc"
+harness = false
+
+[[test]]
+name = "sketch_no_alloc"
+harness = false
+
+[[test]]
+name = "spread_no_alloc"
+harness = false

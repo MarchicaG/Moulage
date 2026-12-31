@@ -162,7 +162,7 @@ async function scenario(page: Page, make: () => Promise<Device>): Promise<void> 
   await expect(page.getByTestId('spread-handle-0-first')).toBeVisible();
   await expect(page.getByTestId('spread-handle-0-last')).toBeVisible();
   // At ×1 there is no reading about the opening.
-  await expect(page.getByTestId('edge-readout')).not.toContainText('aperto');
+  await expect(page.getByTestId('edge-readout')).not.toContainText('si apre');
 
   // Pull the handle at the side end of the hem until the skirt has opened a quarter of a circle: the garment's, which is four
   // pieces of fabric (the front on the fold, the back mirrored), so 22.5 degrees of fan for each.
@@ -185,8 +185,8 @@ async function scenario(page: Page, make: () => Promise<Device>): Promise<void> 
   const wheel = (await hemOf()).wheelDeg;
   expect(ratio).toBeGreaterThan(1.1);
   expect((await hemOf()).turnDeg, 'the fan of the piece').toBeCloseTo(22.5, 0);
-  await expect(page.getByTestId('edge-readout')).toContainText('aperto ×');
-  await expect(page.getByTestId('edge-readout')).toContainText('ventaglio 22,5°');
+  await expect(page.getByTestId('edge-readout')).toContainText('si apre di ');
+  await expect(page.getByTestId('edge-readout')).toContainText('a ventaglio di 22,5°');
   await expect(page.getByTestId('edge-readout')).toContainText('un quarto di ruota');
   await expect(page.getByTestId('drag-readout')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/spread-open.png' });
@@ -194,7 +194,7 @@ async function scenario(page: Page, make: () => Promise<Device>): Promise<void> 
   // One step of Annulla for the whole drag.
   await page.getByTestId('undo').click();
   await expect.poll(() => spreadOf(page, 0, hem.curve)).toBe(1);
-  await expect(page.getByTestId('edge-readout')).not.toContainText('aperto');
+  await expect(page.getByTestId('edge-readout')).not.toContainText('si apre');
   await page.getByTestId('redo').click();
   await expect.poll(() => spreadOf(page, 0, hem.curve)).toBeCloseTo(ratio, 6);
 
@@ -245,11 +245,11 @@ test('the waist is opened and gathered: wavy, with "arricciare da … a … mm",
   expect(steps).toBeGreaterThan(0);
   expect(await spreadOf(page, 0, waist.curve)).toBeGreaterThanOrEqual(1.3);
   await expect(page.getByTestId('gather-switch')).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('edge-readout')).not.toContainText('arricciare');
+  await expect(page.getByTestId('edge-readout')).not.toContainText('si arriccia');
   await page.getByTestId('gather-switch').click();
   await expect(page.getByTestId('gather-switch')).toHaveAttribute('aria-checked', 'true');
   await page.screenshot({ path: 'test-results/spread-gather.png' });
-  await expect(page.getByTestId('edge-readout')).toContainText(/arricciare da \d+ a \d+ mm/);
+  await expect(page.getByTestId('edge-readout')).toContainText(/si arriccia da [\d,]+ a [\d,]+ cm/);
   const gathered = (await edgeOf(page, 0, 'waist')).gather;
   expect(gathered).not.toBeNull();
   expect(gathered!.fromMm).toBeGreaterThan(gathered!.toMm);
@@ -373,7 +373,7 @@ test.describe('phone', () => {
     const readout = (await page.getByTestId('edge-readout').boundingBox())!;
     expect(readout.x).toBeGreaterThanOrEqual(0);
     expect(readout.x + readout.width).toBeLessThanOrEqual(view.width + 0.5);
-    await expect(page.getByTestId('edge-readout')).toContainText('aperto ×1,5');
+    await expect(page.getByTestId('edge-readout')).toContainText('(×1,5)');
     await page.screenshot({ path: 'test-results/spread-phone.png' });
     expect(errors).toEqual([]);
   });
@@ -401,8 +401,8 @@ test('the skirt at half a circle reads "mezza ruota" at the sizes, and prints on
   const hem = await edgeOf(page, 0, 'hem');
   await selectEdge(page, 0, hem.curve);
   const readout = page.getByTestId('edge-readout');
-  await expect(readout).toContainText('aperto ×');
-  await expect(readout).toContainText('ventaglio 45°');
+  await expect(readout).toContainText('si apre di ');
+  await expect(readout).toContainText('a ventaglio di 45°');
   await expect(readout).toContainText('mezza ruota');
   console.log('READOUT 42:', await readout.textContent());
   expect((await edgeOf(page, 0, 'hem')).wheelDeg).toBeCloseTo(180, 1);
@@ -413,7 +413,7 @@ test('the skirt at half a circle reads "mezza ruota" at the sizes, and prints on
     await setSize(page, size);
     await selectEdge(page, 0, hem.curve);
     await expect(readout, `size ${size}`).toContainText('mezza ruota');
-    await expect(readout, `size ${size}`).toContainText('ventaglio 45°');
+    await expect(readout, `size ${size}`).toContainText('a ventaglio di 45°');
     expect((await pattern(page)).pieces.every((p) => p.refused === null), `size ${size}: nothing refused`).toBe(true);
     console.log(`READOUT ${size}:`, await readout.textContent());
     // The print: the number of A4 sheets, as the bar says it.

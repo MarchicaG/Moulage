@@ -18,6 +18,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -27,9 +29,6 @@ use make_golden::{Garment, golden_dir, replay};
 use mou_core::{Document, Engine};
 use mou_pattern::flatten::{FlatPiece, FlatShape, FlattenJob};
 use mou_pattern::piece::{PieceMesh, PieceWorkspace, extract};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn heap() -> (u64, u64) {
     let stats = dhat::HeapStats::get();
@@ -107,8 +106,11 @@ fn bodice_pieces() -> Vec<Piece> {
 }
 
 // One story, told in order: the counts of each part read against those of the part before.
+fn main() {
+    alone::run(the_flattening_allocates_only_to_analyse_a_new_piece);
+}
+
 #[allow(clippy::too_many_lines)]
-#[test]
 fn the_flattening_allocates_only_to_analyse_a_new_piece() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let pieces = bodice_pieces();

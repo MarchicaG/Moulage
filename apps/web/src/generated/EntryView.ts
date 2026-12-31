@@ -38,6 +38,10 @@ needMm: number, haveMm: number,
  */
 shoulders: boolean, 
 /**
+ * The garment has an opening, and that girth is with it undone.
+ */
+opened: boolean, 
+/**
  * The edges of the border it is, in order round it, to light it up; empty for a section
  * inside the garment.
  */
@@ -51,7 +55,8 @@ sectionY: number | null,
  */
 oneShoulder: boolean, 
 /**
- * With the verdict `no`, the seam to open; `null` if no opening is enough.
+ * With the verdict `no`, the seam to open; `null` if no opening is enough. With `unknown` and the
+ * silence `unsure`, the one with which the wearer surely gets in.
  */
 remedy: EntryRemedyView | null, 
 /**

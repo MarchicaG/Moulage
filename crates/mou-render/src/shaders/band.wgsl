@@ -9,6 +9,9 @@
 // from the field the garment collides with, moves it, and only outwards, where it would be
 // inside the body or on it. The CPU never knows where either is.
 //
+// The casing of an elastic is gathered: the strip is longer on paper than the border it stands on
+// (`gathered`), and has the folds of that, as shade alone.
+//
 // Up is the other way for a band that hangs from its border (`Head::up`), and for a cuff the way its
 // sleeve goes: the axis of the ring, away from the garment.
 
@@ -281,6 +284,40 @@ fn cuff_at(head: Head, r: f32, h: f32) -> Stand {
     return Stand(curve[0] + up * h + moved * gone.x, out, rib, right);
 }
 
+// The columns on either side whose lengths are compared.
+const GATHER_REACH: u32 = 4u;
+
+// How many times longer the strip is on paper than the border under it, around column `k`: 1 for a
+// band cut to its border.
+fn gathered(head: Head, k: u32) -> f32 {
+    let last = head.columns.x + head.columns.y - 1u;
+    let first = max(k, head.columns.x + GATHER_REACH) - GATHER_REACH;
+    let end = min(k + GATHER_REACH, last);
+    var there = 0.0;
+    var before = vec3<f32>(0.0);
+    for (var i = first; i <= end; i += 1u) {
+        let c = columns[i];
+        let here = mix(positions[c.at.x].xyz, positions[c.at.y].xyz, c.share);
+        there += select(distance(here, before), 0.0, i == first);
+        before = here;
+    }
+    return (columns[end].along - columns[first].along) / max(there, 1e-3);
+}
+
+// From one fold of a casing to the next, mm of paper.
+const RUCHE_MM: f32 = 11.0;
+// The slope of their sides, and what is left of the light between them.
+const RUCHE_SLOPE: f32 = 0.55;
+const RUCHE_LIGHT: f32 = 0.72;
+
+// The folds at `along` mm of paper, `up` of the height: the slope to the right, and how deep it is.
+// No two are alike, and they lean a little.
+fn ruches(along: f32, up: f32) -> vec2<f32> {
+    let turn = 6.2831853 * along / RUCHE_MM + 1.9 * sin(along / 13.7) + 1.3 * sin(along / 5.9 + 1.1 * up);
+    let large = 0.75 + 0.25 * sin(along / 9.3 + 2.0);
+    return vec2<f32>(large * cos(turn), large * (0.5 - 0.5 * sin(turn)));
+}
+
 fn thickness() -> f32 {
     return cloth.zip_tape.a;
 }
@@ -299,6 +336,8 @@ struct BandOutput {
     @location(4) along: vec4<f32>,
     // Along the band and up it, mm; its middle; 1 on the side that is seen.
     @location(5) on: vec4<f32>,
+    // To the right; how much of the folds of a casing it has.
+    @location(6) right: vec4<f32>,
 }
 
 // `profile`: x the share of the height, y thicknesses more, z thicknesses out of the inner
@@ -343,6 +382,9 @@ fn vs_band(
     out.along = vec4<f32>(c.along + 1.0, -1.0 - up, -1.0 - up, c.along + 1.0);
     // The buttonhole of a cuff is nearer to that end.
     let nearer = select(0.0, BUTTON_AT - CUFF_BUTTON_AT, head.up == 0.0);
+    let folded = select(smoothstep(1.1, 1.3, gathered(head, index + next)), 0.0,
+        head.up == 0.0 || head.open != 0.0);
+    out.right = vec4<f32>(s.right, folded);
     out.on = vec4<f32>(from_end + nearer, up, 0.5 * head.height, select(abs(head.open), 0.0, inner));
     return out;
 }
@@ -358,7 +400,12 @@ fn fs_band(in: BandOutput) -> @location(0) vec4<f32> {
     cloth_in.piece = BAND_PIECE;
     cloth_in.close = in.close;
     cloth_in.along = in.along;
-    let lit = shade(cloth_in, true, no_zip());
+    // Gathered, a millimetre of paper takes less than one: the folds go sooner with the distance.
+    let fold = ruches(in.rest_uv.y, in.on.y / max(2.0 * in.on.z, 1e-3));
+    let folded = in.right.w * relief(0.5 * RUCHE_MM, fwidth(in.rest_uv.y));
+    cloth_in.world_normal -= in.right.xyz * (folded * RUCHE_SLOPE * fold.x);
+    var lit = shade(cloth_in, true, no_zip());
+    lit = vec4<f32>(lit.rgb * mix(1.0, RUCHE_LIGHT, folded * fold.y), lit.a);
     // The buttonhole: a slit with its stitches around, as long as the button is wide.
     let size = cloth.zip_slider.a;
     let half = 0.5 * size + 2.5;

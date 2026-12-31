@@ -368,6 +368,7 @@ fn fall_gpu(
             uniforms: &field,
             view: &view,
         }),
+        rest: None,
     };
     let vertex_count = u32::try_from(garment.vertex_count()).expect("few vertices");
     let bindings = solver

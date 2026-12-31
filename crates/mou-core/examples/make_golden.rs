@@ -1133,6 +1133,39 @@ pub fn build_flounced(base: &str, curve: CurveId, spec: FlounceSpec) -> Engine {
     engine
 }
 
+/// The two garments pulled on by an elastic at the waist under `tests/golden/` (M11,
+/// `docs/plans/M11-elastico.md`, T10): directory, and the garment it is put on.
+pub const PULLED_ON: [(&str, &str); 2] = [
+    ("gonna-elastico", GUIDED_GOLDEN_DIR),
+    ("pantaloni-elastico", "pantaloni"),
+];
+/// Their elastic, mm: the one a tap puts.
+pub const PULLED_ON_MM: f64 = 25.0;
+
+/// A garment of [`PULLED_ON`]: the document of the one under it, which is written before, with the
+/// gesture of the user.
+///
+/// # Panics
+/// If there is no such garment, or it does not settle, or the elastic does not hold.
+pub fn build_pulled_on(base: &str) -> Engine {
+    use mou_core::Mode;
+    let path = golden_dir().join(base).join("project.json");
+    let json = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut engine = Engine::new();
+    engine.submit(Command::LoadDocument { json });
+    engine.submit(Command::SetMode {
+        mode: Mode::Pattern,
+    });
+    assert!(engine.settle() < mou_core::SETTLE_MAX_UPDATES);
+    let (curve, mm, gesture) = (CurveId(0), Some(PULLED_ON_MM), GestureId(1));
+    engine.submit(Command::SetElastic { curve, mm, gesture });
+    engine.submit(Command::EndGesture { gesture });
+    assert!(engine.settle() < mou_core::SETTLE_MAX_UPDATES);
+    let held = engine.scene().pattern.bands().held_elastics().count();
+    assert_eq!(held, 1, "{base}");
+    engine
+}
+
 /// Directory of the guided skirt under `tests/golden/` (M5-T03, D106).
 pub const GUIDED_GOLDEN_DIR: &str = "gonna-guidata";
 /// How far the guided skirt goes on below the hip line, mm: dragged down on the table in
@@ -2425,6 +2458,9 @@ fn run(args: &Args) -> Result<(), String> {
     write_project(args, FLY_GOLDEN_DIR, &mut build_fly_trousers())?;
     for (dir, base, curve, spec) in FLOUNCED {
         write_project(args, dir, &mut build_flounced(base, curve, spec))?;
+    }
+    for (dir, base) in PULLED_ON {
+        write_project(args, dir, &mut build_pulled_on(base))?;
     }
     Ok(())
 }

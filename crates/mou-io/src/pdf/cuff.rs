@@ -37,9 +37,10 @@ const SAME_SIDE_MM: f64 = 50.0;
 type Sizes<'a> = [(Option<u32>, &'a Bands)];
 
 impl Bands {
-    /// The waistbands, without the cuffs.
+    /// The waistbands, without the cuffs and the casings of the elastics.
     pub(super) fn waists(&self) -> impl Iterator<Item = &Band> {
-        self.bands.iter().filter(|b| b.cuff.is_none())
+        let bands = self.bands.iter();
+        bands.filter(|b| b.cuff.is_none() && !self.is_casing(b.id))
     }
 
     fn cuffs(&self) -> impl Iterator<Item = &Band> {

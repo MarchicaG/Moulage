@@ -11,6 +11,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -20,9 +22,6 @@ use make_golden::{Garment, golden_dir, replay};
 use mou_core::{Document, Engine};
 use mou_pattern::flatten::{FlattenWorkspace, lscm};
 use mou_pattern::piece::{PieceMesh, PieceWorkspace, extract};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn heap() -> (u64, u64) {
     let stats = dhat::HeapStats::get();
@@ -34,7 +33,10 @@ fn heap() -> (u64, u64) {
 /// inside `faer`, and the scratch memory of the factorisation, which is ours to keep).
 const ANALYSIS_BLOCKS: u64 = 12;
 
-#[test]
+fn main() {
+    alone::run(the_conformal_map_allocates_only_to_analyse_a_new_piece);
+}
+
 fn the_conformal_map_allocates_only_to_analyse_a_new_piece() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

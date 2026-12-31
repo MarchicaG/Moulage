@@ -25,7 +25,8 @@
 //! The room of a place is the girth of the garment less what goes through. Under
 //! [`NO_ROOM_MM`] it does not pass, up to [`JUST_ROOM_MM`] it is just enough; a way is worth
 //! its tightest place. The way with the best verdict is named; between equals undone, then the
-//! feet if the shoulders are bare or are what holds the garment over the head, else the head.
+//! feet if the shoulders are bare or are what holds the garment over the head, or if the neckline opens
+//! (a dress with a zip down to the hips is stepped into), else the head.
 //!
 //! # What a ring goes round
 //!
@@ -63,7 +64,8 @@
 //! This is the one number that is reckoned, not read. So it has a bound: the section with
 //! **all** that the piece gained, but near the hinges, where it cannot be more than the turn of the
 //! piece makes of so short a way ([`Gain::at`]). A place that stops the garment as reckoned but not at the
-//! bound stops nothing, and the check is silent ([`Silence::Unsure`]).
+//! bound stops nothing, and the check is silent ([`Silence::Unsure`]), but for the zip with which the
+//! wearer surely gets in, if there is one ([`Entry::remedy`]).
 //!
 //! # Worn
 //!
@@ -132,6 +134,7 @@ use ts_rs::TS;
 use super::bands::{BandSet, BandStart, GarmentCuff, StartKind};
 use super::body::BodyScene;
 use super::closures::{CLOSURE_CLEAR_MM, ClosureSet};
+use super::elastics::ElasticAt;
 use crate::closures::{CLOSURE_STEP_MM, ClosureFrom, ClosureKind};
 use crate::lines::CurveId;
 use crate::refs::{LandmarkKey, RefLineKey};
@@ -294,6 +297,8 @@ pub struct Widen {
 
 /// Most borders of [`Entry::finish`]: the top and two armholes.
 pub const MAX_FINISH: usize = 3;
+/// The borders of a garment that take an elastic: a waist, two sleeves, two legs.
+pub const MAX_ELASTICS: usize = 5;
 
 /// A border no hem finishes: a strip or a waistband does, as long as it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -339,7 +344,8 @@ pub struct Entry {
     pub ring: Option<u32>,
     /// The height of that place on the body, mm, if it is a section of the trunk or of a leg.
     pub section_y: Option<f64>,
-    /// With a "no", the seam to open; `None` if no opening is enough.
+    /// With a "no", the seam to open; `None` if no opening is enough. Where it is [`Silence::Unsure`],
+    /// the one with which the wearer surely gets in.
     pub remedy: Option<Remedy>,
     /// The second seam to open, where one is not enough; never without [`Self::remedy`].
     pub also: Option<Remedy>,
@@ -363,6 +369,9 @@ pub struct Entry {
     pub finish: [Option<FinishBorder>; MAX_FINISH],
     /// The ends of the sleeves in [`Rings::rings`], where a cuff can go (M10); none as `finish`.
     pub sleeves: [Option<u32>; 2],
+    /// The borders in [`Rings::rings`] an elastic can go on (M11), as [`elastic_places`] says them: a
+    /// waist, the ends of the sleeves, those of the legs.
+    pub elastics: [Option<(u32, ElasticAt)>; MAX_ELASTICS],
     /// The hems in [`Rings::rings`], one or one for each leg: no zip starts there. None as `finish`.
     pub hems: [Option<u32>; 2],
     pub silence: Option<Silence>,
@@ -390,6 +399,7 @@ impl Entry {
             nowhere_open: false,
             finish: [None; MAX_FINISH],
             sleeves: [None; 2],
+            elastics: [None; MAX_ELASTICS],
             hems: [None; 2],
             silence: Some(why),
         }
@@ -446,7 +456,7 @@ pub struct EntryBody {
     pub girths: PassageGirths,
     /// Heights on the working surface, mm.
     bust_y: f64,
-    waist_y: f64,
+    pub waist_y: f64,
     hips_y: f64,
     crotch_y: f64,
     armpit_y: f64,
@@ -986,6 +996,13 @@ struct Border {
     h: [f64; 2],
     /// The girth along the line traced, for a lengthened hem: reckoned, at most.
     traced: Option<[f64; 2]>,
+}
+
+impl Border {
+    /// Nearer the waist than the bust: the top of a skirt or of trousers.
+    fn at_waist(&self, body: &EntryBody) -> bool {
+        self.h[0] < f64::midpoint(body.waist_y, body.bust_y)
+    }
 }
 
 /// A stretch of an opening, on the body.
@@ -2027,7 +2044,8 @@ impl EntryWork {
         self.trunk(input, &mut feet, &mut head);
         // Just enough over the shoulders is no better than just enough by the feet.
         let by_shoulders = head.verdict().0 == Verdict::Just && head.held().is_some();
-        let feet_first = bare_shoulders || legs || by_shoulders;
+        let stepped_in = feet.verdict().0.lets_in() && self.neck_opens();
+        let feet_first = bare_shoulders || legs || by_shoulders || stepped_in;
         if feet_first {
             offer(Way::Feet, &feet);
         }
@@ -2042,6 +2060,19 @@ impl EntryWork {
         let mut best = best.unwrap_or(unknown);
         best.4 = bare_shoulders.then(|| feet.room());
         best
+    }
+
+    /// An opening goes down from the neckline: where it lets the hips through, nobody pulls the garment
+    /// over the head.
+    fn neck_opens(&self) -> bool {
+        let neck = |r: u32| {
+            matches!(
+                self.borders[r as usize].round,
+                Round::Neck | Round::Shoulder
+            )
+        };
+        let mut opens = self.opens.iter().filter(|o| !o.off);
+        opens.any(|o| self.reach_of(o).iter().flatten().any(|&(r, _)| neck(r)))
     }
 
     /// What the sections of a leg or of an arm ask, for something `need` mm round.
@@ -2941,8 +2972,7 @@ impl EntryWork {
             let at = match b.round {
                 Round::Neck => Place::Neckline,
                 Round::Shoulder => Place::Top,
-                // Nearer the waist than the bust: a skirt or trousers.
-                Round::Top if b.h[0] < f64::midpoint(body.waist_y, body.bust_y) => Place::Waist,
+                Round::Top if b.at_waist(body) => Place::Waist,
                 Round::Top => Place::Bust,
                 Round::Hand(false) => Place::Armhole,
                 Round::Hand(true) | Round::Hem | Round::Leg | Round::Hole => return None,
@@ -2966,6 +2996,21 @@ impl EntryWork {
             *slot = Some(border);
         }
         out
+    }
+
+    /// Per border, whether an elastic can go there.
+    fn elastics<'a>(&'a self, body: &'a EntryBody) -> impl Iterator<Item = Option<ElasticAt>> + 'a {
+        self.borders.iter().map(move |b| match b.round {
+            Round::Top if b.at_waist(body) => Some(ElasticAt::Waist),
+            Round::Hand(true) => Some(ElasticAt::Sleeve),
+            Round::Leg => Some(ElasticAt::Leg),
+            Round::Top
+            | Round::Neck
+            | Round::Shoulder
+            | Round::Hand(false)
+            | Round::Hem
+            | Round::Hole => None,
+        })
     }
 
     /// [`Entry::sleeves`].
@@ -2994,7 +3039,8 @@ impl EntryWork {
         ring.is_some() && self.hems(input.body).contains(&ring)
     }
 
-    fn read(&mut self, input: &EntryInput<'_>) -> Result<(), Silence> {
+    /// What the borders of the garment go round.
+    fn read_rounds(&mut self, input: &EntryInput<'_>) -> Result<(), Silence> {
         if input.pieces.is_empty() {
             return Err(Silence::NoPieces);
         }
@@ -3010,7 +3056,11 @@ impl EntryWork {
             return Err(Silence::NotReady);
         }
         self.read_parts(input)?;
-        self.read_borders(input)?;
+        self.read_borders(input)
+    }
+
+    fn read(&mut self, input: &EntryInput<'_>) -> Result<(), Silence> {
+        self.read_rounds(input)?;
         self.read_sections(input, false);
         self.read_bands(input);
         self.stretches.clear();
@@ -3075,12 +3125,23 @@ pub fn check(input: &EntryInput<'_>, work: &mut EntryWork) -> Entry {
     let (verdict, way, at, short, by_feet_mm) = work.best(input);
     let one_shoulder = work.borders.iter().any(|b| b.round == Round::Shoulder);
     let (finish, sleeves) = (work.finish(input.body), work.sleeves());
+    let elastics = {
+        let places = (0..).zip(work.elastics(input.body));
+        let mut places = places.filter_map(|(ring, at)| Some((ring, at?)));
+        [(); MAX_ELASTICS].map(|()| places.next())
+    };
     let hems = work.hems(input.body);
     if verdict == Verdict::Unknown {
+        // Whether it can be put on is not known; with which zip it surely can, is.
+        work.least = (short, 0);
+        let [remedy, also] = work.remedies(input);
         return Entry {
+            remedy,
+            also,
             one_shoulder,
             finish,
             sleeves,
+            elastics,
             hems,
             ..Entry::silent(Silence::Unsure)
         };
@@ -3120,9 +3181,43 @@ pub fn check(input: &EntryInput<'_>, work: &mut EntryWork) -> Entry {
         nowhere_open: input.openings.is_empty(),
         finish,
         sleeves,
+        elastics,
         hems,
         silence: None,
     }
+}
+
+/// Per ring of `input.rings`, the border it is for an elastic (M11), into `out`; `None` for the others.
+///
+/// `input.bands` and `input.openings` are not read. Allocates nothing once `work` has been used with
+/// the garment.
+///
+/// # Errors
+///
+/// Why the borders cannot be told apart: half a garment, two of them, a piece still to flatten.
+pub fn elastic_places(
+    input: &EntryInput<'_>,
+    work: &mut EntryWork,
+    out: &mut Vec<Option<ElasticAt>>,
+) -> Result<(), Silence> {
+    out.clear();
+    work.read_rounds(input)?;
+    out.extend(work.elastics(input.body));
+    Ok(())
+}
+
+/// The middle of border `r` of `input.rings` on the body, as traced, and how far below it the garment ends,
+/// mm.
+pub fn border_end(input: &EntryInput<'_>, r: usize) -> Option<(DVec3, f64)> {
+    let (mut at, mut drop, mut len) = (DVec3::ZERO, 0.0, 0.0);
+    for e in input.rings.edges_of(r) {
+        let (piece, edge) = (input.pieces.get(e.piece as usize)?, e.edge as usize);
+        let own = piece.outline.edges.get(edge)?.len_mm;
+        at += piece.middle_of(edge)? * own;
+        drop += drop_of(piece, edge) * own;
+        len += own;
+    }
+    (len > 0.0).then(|| (at / len, drop / len))
 }
 
 /// The least of the seam of a sleeve left open above a cuff, mm; the most, if the hand needs it.

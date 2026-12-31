@@ -36,13 +36,14 @@ use mou_pattern::sheet::{PrintPiece, Sheet, Turn};
 
 use super::canvas::{Align, Canvas, PT_PER_MM};
 use super::centre::one_sheet;
+use super::elastic::{ElasticNote, ElasticRefusal};
 use super::fly::{BUTTON_MM, HOLE_MM};
 use super::text::{self, Font};
 use super::zip::{and, by_sizes, for_sizes, groups, sizes_text};
 use super::{
     COVER_WIDTH_MM, CUT_MM, Flow, LETTER_INSET_MM, NOTCH_MM, Nest, OpeningMark, PieceInfo,
-    PrintMeta, SIZE_LABEL_PT, boxes_meet, cuff, draw_notch, edge_letter, piece_name, place,
-    reading_angle, size_dash, turned,
+    PrintMeta, SIZE_LABEL_PT, boxes_meet, cuff, draw_notch, edge_letter, elastic, piece_name,
+    place, reading_angle, size_dash, turned,
 };
 
 /// What a notch of a band meets on the garment.
@@ -218,6 +219,9 @@ pub struct Bands {
     pub refused: Vec<BandRefusal>,
     /// The cuffs that are not there (M10), by [`Band::id`].
     pub refused_cuffs: Vec<(u32, CuffRefusal)>,
+    /// The elastics (M11). That of a waist has its casing among `bands`.
+    pub elastics: Vec<ElasticNote>,
+    pub refused_elastics: Vec<ElasticRefusal>,
 }
 
 impl Bands {
@@ -226,6 +230,8 @@ impl Bands {
         bands: Vec::new(),
         refused: Vec::new(),
         refused_cuffs: Vec::new(),
+        elastics: Vec::new(),
+        refused_elastics: Vec::new(),
     };
 
     /// How many pieces they are cut in.
@@ -233,7 +239,7 @@ impl Bands {
         self.bands.iter().map(|b| b.parts.len()).sum()
     }
 
-    fn by_id(&self, id: u32) -> Option<&Band> {
+    pub(super) fn by_id(&self, id: u32) -> Option<&Band> {
         self.bands.iter().find(|b| b.id == id)
     }
 
@@ -266,6 +272,7 @@ pub(super) fn copies_at(
     count: usize,
 ) -> &'static str {
     match base_part(meta, nest, i, count) {
+        Some((band, _)) if meta.bands.is_casing(band.id) => elastic::copies(meta.lang),
         Some((band, _)) => cuff::copies(&of_sizes(meta, nest), band.id, meta.lang),
         None => copies(meta.lang),
     }
@@ -275,10 +282,15 @@ impl Band {
     /// What the parts but the last meet along the garment, up to the joint each ends at: the
     /// sizes that cut it at the same points have the same. A seam the garment has twice is met
     /// twice, so its place in the row counts.
-    fn way(&self) -> Vec<Vec<BandMeets>> {
+    pub(super) fn way(&self) -> Vec<Vec<BandMeets>> {
         let along = |p: &BandPart| p.notches.iter().skip(1).map(|n| n.meets).collect();
         let rest = self.parts.split_last().map_or(&[][..], |(_, rest)| rest);
         rest.iter().map(along).collect()
+    }
+
+    /// Turned up inside it, the margins it is sewn on with would come out of it.
+    pub(super) fn trims(&self) -> bool {
+        self.margins_mm[1] > self.height_mm - TRIM_ROOM_MM
     }
 
     fn part_len_mm(&self, part: usize) -> f64 {
@@ -371,6 +383,12 @@ fn ids<'a>(all: impl Iterator<Item = &'a Bands>) -> Vec<u32> {
 /// Every band of a nested print, each as the first size that has it has it.
 pub(super) fn every(layers: &[&Bands]) -> Bands {
     let first = |id| layers.iter().find_map(|of| of.by_id(id)).cloned();
+    let mut elastics: Vec<ElasticNote> = Vec::new();
+    for own in layers.iter().flat_map(|of| &of.elastics) {
+        if elastics.iter().all(|e| e.id != own.id) {
+            elastics.push(own.clone());
+        }
+    }
     Bands {
         bands: ids(layers.iter().copied())
             .into_iter()
@@ -378,6 +396,8 @@ pub(super) fn every(layers: &[&Bands]) -> Bands {
             .collect(),
         refused: Vec::new(),
         refused_cuffs: Vec::new(),
+        elastics,
+        refused_elastics: Vec::new(),
     }
 }
 
@@ -453,8 +473,9 @@ const NESTED_PT: [f64; 4] = [7.5, 6.5, 5.5, 5.0];
 const ALIKE_MM: f64 = 1.0;
 /// The numbers of the sizes that end this near one another go one after the other along the line, mm.
 const CROWD_MM: f64 = 4.0;
-/// How far apart they are, mm.
+/// How far apart they are, mm, and at least.
 const APART_MM: f64 = 8.0;
+const APART_LEAST_MM: f64 = 4.2;
 /// The first line of words from the edge that is sewn, mm.
 const NEAR_MM: f64 = 3.2;
 /// The letter and "fold" come once in about this length, mm: once a sheet of A4.
@@ -775,6 +796,16 @@ pub(super) fn is_cuff(
     count: usize,
 ) -> bool {
     base_part(meta, nest, i, count).is_some_and(|(band, _)| band.cuff.is_some())
+}
+
+/// Whether print piece `i` of `count` is of the casing of an elastic.
+pub(super) fn is_casing(
+    meta: &PrintMeta<'_>,
+    nest: Option<&Nest<'_>>,
+    i: usize,
+    count: usize,
+) -> bool {
+    base_part(meta, nest, i, count).is_some_and(|(band, _)| meta.bands.is_casing(band.id))
 }
 
 /// What a strip has on it for its overlap: of the sizes it is for, `own` if not all.
@@ -1175,10 +1206,22 @@ pub(super) fn end_labels(nest: &mut Nest<'_>, sheet: &Sheet) {
                 clear.then_some(c)
             };
             let near = |end: &Option<[DVec2; 2]>| end.is_some_and(|e| e[0].distance(a) < CROWD_MM);
-            if ends.iter().filter(|e| near(e)).count() > 1 {
-                // Others end at the same line: each number has a place of its own, once.
-                let apart = |c: &DVec2| taken.iter().all(|t: &DVec2| t.distance(*c) > APART_MM);
-                let spot = (8..=92).find_map(|t| free(f64::from(t) / 100.0).filter(apart));
+            let crowd = ends.iter().filter(|e| near(e)).count();
+            if crowd > 1 {
+                // Others end at the same line: each number has a place of its own, once, nearer the
+                // next if the line is too short for them all.
+                let spots = |mm: f64, taken: &[DVec2]| {
+                    let mut own = taken.to_vec();
+                    for c in (8..=92).filter_map(|t| free(f64::from(t) / 100.0)) {
+                        if own.iter().all(|t| t.distance(c) > mm) {
+                            own.push(c);
+                        }
+                    }
+                    own.split_off(taken.len())
+                };
+                let wide = spots(APART_MM, &[]).len() >= crowd;
+                let mm = if wide { APART_MM } else { APART_LEAST_MM };
+                let spot = spots(mm, &taken).first().copied();
                 taken.extend(spot);
                 labels.extend(spot.map(|c| (c, angle)));
             } else {
@@ -1365,7 +1408,7 @@ fn refusal_text(why: BandRefusal, at: Option<&str>, lang: Lang) -> String {
 }
 
 /// The margin along the garment, if it is not that of the other sides: the user chose it.
-fn margin_text(band: &Band, lang: Lang) -> Option<String> {
+pub(super) fn margin_text(band: &Band, lang: Lang) -> Option<String> {
     let [least, most] = band.margins_mm;
     let same = |a: f64, b: f64| (a - b).abs() < 0.05;
     if same(least, SIDE_MARGIN_MM) && same(most, SIDE_MARGIN_MM) {
@@ -1747,7 +1790,10 @@ pub(super) fn seam_lines(
         let at = at.map_or_else(String::new, |&size| {
             format!(" ({})", sizes_text(&[size], lang))
         });
+        let casing = bands.is_casing(band.id);
         let what = match (lang, band.cuff.is_some()) {
+            (Lang::En, _) if casing => "Casing",
+            (Lang::It, _) if casing => "Coulisse",
             (Lang::En, false) => "Waistband",
             (Lang::En, true) => "Cuff",
             (Lang::It, false) => "Cinturino",
@@ -1858,8 +1904,7 @@ fn ready_step(parts: bool, lang: Lang) -> String {
 /// The step that sews a band to the garment, whose edge may be `gathered`.
 fn sew_step(band: &Band, gathered: bool, lang: Lang) -> String {
     let letter = letters(band.label);
-    // Turned up inside the band, the margins would come out of it.
-    let trim = band.margins_mm[1] > band.height_mm - TRIM_ROOM_MM;
+    let trim = band.trims();
     match lang {
         Lang::En => {
             // Not "as long as the waistband", which may have an overlap.
@@ -2046,37 +2091,39 @@ fn lapped_ends(band: &Band, nested: bool, lang: Lang) -> String {
     }
 }
 
+/// Where the seam that closes `band` in a ring goes, after the words that say to sew it.
+pub(super) fn ring_at(band: &Band, lang: Lang) -> String {
+    let first = band.parts.first().and_then(|p| p.notches.first());
+    match (lang, first.map(|n| n.meets)) {
+        (_, Some(BandMeets::Opening | BandMeets::Joint) | None) => String::new(),
+        (Lang::En, Some(BandMeets::CentreBack)) => " That seam goes at the centre back.".to_owned(),
+        (Lang::En, Some(BandMeets::CentreFront)) => {
+            " That seam goes at the centre front.".to_owned()
+        }
+        (Lang::En, Some(BandMeets::Seam(s))) => format!(" That seam goes on seam {}.", letters(s)),
+        (Lang::It, Some(BandMeets::CentreBack)) => {
+            ": quella cucitura va al centro dietro".to_owned()
+        }
+        (Lang::It, Some(BandMeets::CentreFront)) => {
+            ": quella cucitura va al centro davanti".to_owned()
+        }
+        (Lang::It, Some(BandMeets::Seam(s))) => {
+            format!(": quella cucitura va sulla cucitura {}", letters(s))
+        }
+    }
+}
+
 /// The step that closes a band without an opening.
 fn ring_step(band: &Band, lang: Lang) -> String {
-    let first = band.parts.first().and_then(|p| p.notches.first());
-    let at = first.map(|n| n.meets);
+    let at = ring_at(band, lang);
     match lang {
-        Lang::En => {
-            let at = match at {
-                Some(BandMeets::CentreBack) => " That seam goes at the centre back.".to_owned(),
-                Some(BandMeets::CentreFront) => " That seam goes at the centre front.".to_owned(),
-                Some(BandMeets::Seam(s)) => format!(" That seam goes on seam {}.", letters(s)),
-                Some(BandMeets::Opening | BandMeets::Joint) | None => String::new(),
-            };
-            format!(
-                "Close the waistband into a ring: place its two short ends right sides together and \
-                 sew them to each other.{at}"
-            )
-        }
-        Lang::It => {
-            let at = match at {
-                Some(BandMeets::CentreBack) => ": quella cucitura va al centro dietro".to_owned(),
-                Some(BandMeets::CentreFront) => ": quella cucitura va al centro davanti".to_owned(),
-                Some(BandMeets::Seam(s)) => {
-                    format!(": quella cucitura va sulla cucitura {}", letters(s))
-                }
-                Some(BandMeets::Opening | BandMeets::Joint) | None => String::new(),
-            };
-            format!(
-                "Chiudi il cinturino ad anello: cuci tra loro i due lati corti, dritto contro \
-                 dritto{at}."
-            )
-        }
+        Lang::En => format!(
+            "Close the waistband into a ring: place its two short ends right sides together and sew \
+             them to each other.{at}"
+        ),
+        Lang::It => format!(
+            "Chiudi il cinturino ad anello: cuci tra loro i due lati corti, dritto contro dritto{at}."
+        ),
     }
 }
 
@@ -2260,8 +2307,7 @@ mod tests {
         };
         let of = |bands: Vec<Band>| Bands {
             bands,
-            refused: Vec::new(),
-            refused_cuffs: Vec::new(),
+            ..Bands::NONE
         };
         let (back, seam) = (BandMeets::CentreBack, BandMeets::Seam(0));
         let mut all = [

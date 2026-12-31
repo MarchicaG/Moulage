@@ -4,8 +4,9 @@ import { language } from '../i18n';
 import { BandGesture } from './bandLogic';
 import { BandRowView } from './BandRow';
 import { cuffState } from './collarLogic';
+import { elasticOff, elasticOn } from './elasticLogic';
 import { clientGestureLocked, useGestureLocked } from './gestureLock';
-import { withLoss } from './lossLogic';
+import { withLoss, withOffLoss } from './lossLogic';
 import { useToolShown } from './toolContext';
 
 /**
@@ -27,13 +28,22 @@ export function CuffRow() {
   return (
     <BandRowView
       kind="cuff"
-      state={withLoss(state, interaction?.losses?.cuff)}
+      state={withOffLoss(withLoss(state, interaction?.losses?.cuff, 'elastic'), interaction?.losses?.cuff)}
       locked={locked}
       onToggle={() => {
         if (clientGestureLocked(client)) return;
         gesture.close();
-        gesture.change(state.curve, state.on ? null : state.heightMm);
-        gesture.close();
+        const elastic = state.on ? null : elasticOn(pattern, state.curve);
+        if (elastic === null) {
+          gesture.change(state.curve, state.on ? null : state.heightMm);
+          gesture.close();
+          return;
+        }
+        // One for the other, in one step of Annulla.
+        const g = client.beginGesture();
+        client.dispatch(elasticOff(elastic, g));
+        client.dispatch({ type: 'setCuff', curve: state.curve, mm: state.heightMm, gesture: g });
+        client.dispatch({ type: 'endGesture', gesture: g });
       }}
       onHeight={(mm) => {
         if (!clientGestureLocked(client)) gesture.change(state.curve, mm);

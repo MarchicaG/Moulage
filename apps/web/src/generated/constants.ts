@@ -18,6 +18,8 @@ export const CUFF_DEFAULT_MM = 60;
 export const CUFF_HEIGHT_MIN_MM = 30;
 /** Most height of a cuff, folded, mm. */
 export const CUFF_HEIGHT_MAX_MM = 100;
+/** Width of the elastic put at a waist with a tap, mm. */
+export const ELASTIC_WAIST_MM = 25;
 /** Width of a facing put with a tap, mm. */
 export const FACING_DEFAULT_MM = 60;
 /** Depth of the flounce a tap puts, mm: `InteractionView.flounce` answers for it. */

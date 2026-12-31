@@ -13,6 +13,8 @@
 //! concurrently.
 
 mod allowance_common;
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 
 use allowance_common::{SEAM, piece_of};
 use glam::DVec2;
@@ -22,9 +24,6 @@ use mou_pattern::piece::RimKind;
 use mou_pattern::spread::{
     FAN_TOL_DEG, Rigid, SpreadError, SpreadWorkspace, base_fan, spread_to_fan,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -95,7 +94,11 @@ fn drag(
     let mut count = [0; 3];
     for &fan in &FANS {
         for (piece, centre) in parts {
-            let rigid = Rigid { centre, legs: &[] };
+            let rigid = Rigid {
+                centre,
+                legs: &[],
+                rise: &[],
+            };
             let base = base_fan(piece, HEM, rigid, ws).expect("a fan");
             copy_piece(piece, opened);
             match spread_to_fan(opened, HEM, fan, rigid, ws) {
@@ -123,7 +126,10 @@ fn drag(
     count
 }
 
-#[test]
+fn main() {
+    alone::run(an_opening_to_a_fan_does_not_allocate_once_the_buffers_have_grown);
+}
+
 fn an_opening_to_a_fan_does_not_allocate_once_the_buffers_have_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let fold = vec![Some(CentreKind::Fold), None, None, None];

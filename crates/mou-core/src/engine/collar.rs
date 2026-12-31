@@ -24,7 +24,7 @@ use crate::scene::collars::COLLAR_FRONT_BUTTON_MM;
 use crate::scene::entry::Verdict;
 use crate::scene::pattern::{Cutting, PatternInput};
 use crate::scene::{BodyScene, PieceScene};
-use crate::update::{CollarChip, CollarProblem, SelectionView};
+use crate::update::{BandEdgeView, CollarChip, CollarProblem, SelectionView};
 use mou_io::lang::Lang;
 
 /// A tap for a collar that was taken back once the garment was computed with it.
@@ -123,6 +123,49 @@ impl Engine {
         }
         let step = self.history.step();
         self.buttons_step = Some(ButtonsStep::new(curve, collar, gesture, step));
+    }
+
+    /// [`Command::SetBias`](crate::Command::SetBias). The gesture stays open, as for the collar.
+    #[inline(never)]
+    pub(super) fn set_bias(&mut self, curve: CurveId, gesture: GestureId) {
+        if self.doc.lines.curve(curve).is_none() {
+            self.reject(RejectReason::UnknownId, format!("no line {}", curve.0));
+            return;
+        }
+        for edit in self.finishes_of(curve).into_iter().flatten() {
+            let label = Some(EditLabel::SetBias);
+            match (self.history).apply_labeled(&mut self.doc, edit, Some(gesture), label) {
+                Ok(dirty) => self.changed(dirty),
+                Err(err) => self.reject(err.into(), format!("{err}: {:?}", EditLabel::SetBias)),
+            }
+        }
+    }
+
+    /// What takes away the collar, the facing and the waistband of the border `curve` is part of: each may
+    /// be on another line of it.
+    pub(super) fn finishes_of(&self, curve: CurveId) -> [Option<Edit>; 3] {
+        let view = self.scene.pattern.view();
+        let bands = self.doc.edges.bands();
+        let beside = |edges: &[BandEdgeView]| {
+            let line = |e: &&BandEdgeView| {
+                let piece = view.pieces.iter().find(|p| p.id == e.piece);
+                let edge = piece.and_then(|p| p.edges.get(e.edge as usize));
+                edge.is_some_and(|edge| edge.curve == curve)
+            };
+            edges.iter().find(line).map(|e| e.band as usize)
+        };
+        let mm = None;
+        let collar = bands.collar(curve).map(|_| curve);
+        let collar = collar.or_else(|| Some(view.collars.get(beside(&view.collar_edges)?)?.curve));
+        let facing = bands.facing(curve).map(|_| curve);
+        let facing = facing.or_else(|| Some(view.facings.get(beside(&view.facing_edges)?)?.curve));
+        let band = bands.get(curve).map(|_| curve);
+        let band = band.or_else(|| Some(view.bands.get(beside(&view.band_edges)?)?.curve));
+        [
+            collar.map(|curve| Edit::SetCollar { curve, mm }),
+            facing.map(|curve| Edit::SetFacing { curve, mm }),
+            band.map(|curve| Edit::SetBand { curve, mm }),
+        ]
     }
 
     /// [`Command::SetFrontZip`](crate::Command::SetFrontZip).

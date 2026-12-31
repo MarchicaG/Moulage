@@ -436,7 +436,7 @@ export class FakeClient implements CoreClient {
             // Like the core: turning the mirror on with lines on the right half is refused.
             this.store.apply({ revision: ++this.revision, events: [{ type: 'commandRejected', reason: 'rightSide', detail: '' }] });
           } else if (lines.symmetry !== cmd.edit.on) {
-            this.setLines({ ...lines, symmetry: cmd.edit.on });
+            this.setLines({ ...lines, symmetry: cmd.edit.on, ...(!cmd.edit.on && this.linesOnRight ? { rightHalf: true } : { rightHalf: undefined }) });
             this.setHistory({ canUndo: true, undoLabel: { type: 'setSymmetry' }, canRedo: false, redoLabel: null });
           }
         } else if (cmd.edit.type === 'setEdgeCentre') {
@@ -604,6 +604,10 @@ export class FakeClient implements CoreClient {
         break;
       case 'setCollar':
         this.setCollar(cmd.curve, cmd.on);
+        break;
+      case 'setBias':
+        this.setCollar(cmd.curve, false);
+        this.setHistory({ canUndo: true, undoLabel: { type: 'setBias' }, canRedo: false, redoLabel: null });
         break;
       case 'setFrontZip':
         // Like the core, without the zip on the table: the front opens, and the collar can go.

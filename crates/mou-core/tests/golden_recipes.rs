@@ -556,6 +556,33 @@ fn the_trousers_with_a_fly_are_what_the_recipe_writes() {
     assert!(document_json(engine.document()) == plain, "something else");
 }
 
+/// The skirt and the trousers with an elastic (M11) are what the recipe writes: the garment under each
+/// with its elastic, and nothing else.
+#[test]
+fn the_garments_pulled_on_are_what_the_recipe_writes() {
+    use make_golden::{PULLED_ON, PULLED_ON_MM, build_pulled_on};
+    for (dir, base) in PULLED_ON {
+        let read = |dir: &str| {
+            let path = golden_dir().join(dir).join("project.json");
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        };
+        let mut engine = build_pulled_on(base);
+        assert!(
+            document_json(engine.document()) == read(dir),
+            "{dir}: not the recipe"
+        );
+        let own: Vec<_> = engine.document().edges.bands().elastics().collect();
+        assert_eq!(own, [(CurveId(0), PULLED_ON_MM)], "{dir}");
+        let (curve, mm, gesture) = (CurveId(0), None, mou_core::GestureId(2));
+        engine.submit(mou_core::Command::SetElastic { curve, mm, gesture });
+        engine.process();
+        assert!(
+            document_json(engine.document()) == read(base),
+            "{dir}: something else"
+        );
+    }
+}
+
 /// The skirt and the dress with a flounce (M8) are what the recipe writes: the garment under each
 /// with its flounce, and nothing else.
 #[test]

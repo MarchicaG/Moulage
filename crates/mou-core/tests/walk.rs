@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use mou_core::{PatternEdgeKind, RefLineKey};
 use walk::{BACK, BODY, FRONT, Fault, Step, Walk, shortest};
 
-const FROM: [Option<&str>; 20] = [
+const FROM: [Option<&str>; 23] = [
     None,
     Some("abito"),
     Some("abito-chemisier"),
@@ -36,6 +36,9 @@ const FROM: [Option<&str>; 20] = [
     Some("pantaloni"),
     Some("pantaloni-patta"),
     Some("tuta"),
+    Some("camicia"),
+    Some("gonna-elastico"),
+    Some("pantaloni-elastico"),
 ];
 
 /// Splitmix64: the same on every machine.
@@ -94,14 +97,15 @@ fn next(walk: &Walk, dice: &mut Dice) -> Option<Step> {
     };
     Some(match kind {
         0..=29 => {
-            const TAPS: [&str; 12] = [
+            const TAPS: [&str; 14] = [
                 "zip", "zip", "fly", "slit", "pocket", "band", "facing", "flounce", "collar",
-                "cuff", "bias", "frontZip",
+                "cuff", "bias", "frontZip", "elastic", "elastic",
             ];
             let kind = TAPS[dice.below(TAPS.len())];
             // Where it is likely to be offered, half of the time.
             let own: Vec<u32> = match kind {
                 "band" => v.waist.iter().map(|c| c.0).collect(),
+                "elastic" => v.waist.iter().chain(&v.cuffable).map(|c| c.0).collect(),
                 "facing" => v.faceable.iter().map(|c| c.0).collect(),
                 "collar" | "bias" | "frontZip" => v.collarable.iter().map(|c| c.0).collect(),
                 "cuff" => v.cuffable.iter().map(|c| c.0).collect(),
@@ -133,7 +137,7 @@ fn next(walk: &Walk, dice: &mut Dice) -> Option<Step> {
         40..=43 => {
             let own: Vec<(&str, u32)> = walk::sewn(v, false)
                 .into_iter()
-                .filter(|(k, _)| ["band", "cuff", "flounce"].contains(k))
+                .filter(|(k, _)| ["band", "cuff", "flounce", "elastic"].contains(k))
                 .collect();
             let (kind, curve) = dice.one(&own)?;
             // A cuff is dragged to more than its sleeve has, and let go or not.
@@ -254,7 +258,7 @@ fn nothing_breaks_by_chance() {
     }
     let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
     let (mut walks, mut made) = (0, 0);
-    for k in 0..long.unwrap_or(40) {
+    for k in 0..long.unwrap_or(2 * FROM.len() as u64) {
         let from = FROM[usize::try_from(k).expect("small") % FROM.len()];
         if on
             .as_deref()

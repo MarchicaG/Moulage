@@ -67,10 +67,10 @@ const FREE_MM: [Option<f64>; 3] = [None, Some(0.0), Some(5.0)];
 const KINKED_MM: f64 = 3.0;
 
 /// The one seam end over [`KINKED_MM`], with what it is, mm: free edge 5, seam 10, corners of
-/// 110.6° and 92.2°, so an angle of 23° on the line across the seam. To close it each piece
+/// 109.4° and 90.6°, so an angle of 20° on the line across the seam. To close it each piece
 /// must be told, for both ends of each of its edges, the angle and the next margin of the
 /// other piece ("The limit" in D155).
-const KINKED_KNOWN: (&str, u32, Option<f64>, f64) = ("abito-monospalla", 46, Some(5.0), 3.1);
+const KINKED_KNOWN: (&str, u32, Option<f64>, f64) = ("abito-monospalla", 46, Some(5.0), 3.2);
 
 /// The same along a zip, whose margin of 15 mm makes the limit of D152 wider in proportion, and
 /// more at a sharp corner: about 6 mm where the inside leg of the trousers leaves the crotch.
@@ -147,6 +147,8 @@ struct Corner {
     beside: f64,
     /// How far the cut edge of the seam goes past the end of the seam, mm.
     overhang: f64,
+    /// The line across the seam there: the curve of the edge beside it.
+    across: CurveId,
     /// The seam faces down, and is the waist of a bodice: a hem, if nothing were sewn to it.
     waist: bool,
 }
@@ -297,6 +299,7 @@ fn corner(engine: &Engine, side: &SeamSide, at_end: bool) -> Option<Corner> {
         margin: margin(edge),
         beside: margin(next),
         overhang,
+        across: CurveId(piece.edges[next].curve),
         waist: faces_down(here, there),
     })
 }
@@ -461,4 +464,48 @@ fn the_cut_edges_beside_a_zip_are_off_by_its_margin_at_most() {
     assert!(crossing - one_sided > 100, "{crossing} {one_sided}");
     assert!(one_sided > 50, "{one_sided}");
     assert!(bad.is_empty(), "{} ends:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The armhole of the bodice on the fold, a curve of its document.
+const ARMHOLE: CurveId = CurveId(2);
+
+/// The front and the back of the bodice on the fold are cut alike at the armhole, at the nine
+/// sizes: where the shoulder and the side meet it, the cut edges of the two pieces end within
+/// [`MATCH_MM`]. Measured: 0.72 mm at most at the shoulder (size 40), 0.79 at the side (54), and
+/// 0.21 and 0.68 at 50. What is left is the limit of D152: the armhole has an angle of a few
+/// degrees on the seam.
+#[test]
+fn the_armhole_of_the_folded_bodice_is_cut_alike_on_its_two_pieces() {
+    let mut bad = Vec::new();
+    for size in (38..=54).step_by(2) {
+        let engine = garment_at("corpetto-piega", size, None);
+        let mut ends = 0;
+        for seam in &engine.scene().pattern.seams().seams {
+            if seam.kind == SeamKind::Dart || seam.sides[1].twin {
+                continue;
+            }
+            for last in [false, true] {
+                let corners = seam
+                    .sides
+                    .map(|side| corner(&engine, &side, last != side.reversed));
+                let [Some(a), Some(b)] = corners else {
+                    continue;
+                };
+                if a.across != ARMHOLE || b.across != ARMHOLE {
+                    continue;
+                }
+                ends += 1;
+                let off = (a.overhang - b.overhang).abs();
+                println!(
+                    "size {size}: {:.2} and {:.2} mm, off {off:.2}",
+                    a.overhang, b.overhang
+                );
+                if off >= MATCH_MM {
+                    bad.push(format!("size {size}: off {off:.2} mm, {a:?} {b:?}"));
+                }
+            }
+        }
+        assert_eq!(ends, 2, "size {size}: the shoulder and the side");
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

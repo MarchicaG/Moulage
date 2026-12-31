@@ -2,9 +2,10 @@ import { useClient, useCoreSlice } from '../core/react';
 import { EXAMPLES, openExample, type ExampleName } from '../core/examples';
 import { strings } from '../strings';
 import { documentEmpty, exampleRefusedText } from './examplesLogic';
+import { garmentName } from './garmentName';
 import { notify } from './Toasts';
 import { noticeReplaced, unsavedNow } from './fileSession';
-import { wearOpenedExample } from './wornLogic';
+import { wearNow } from './wornLogic';
 
 /** The notice for a failed example: refused or declined sketch, or a timeout; `null` for anything else. */
 export function exampleFailureNotice(e: unknown, sketch: Parameters<typeof exampleRefusedText>[0]): string | null {
@@ -27,9 +28,10 @@ export function useOpenExample(): (name: ExampleName) => void {
     const unsaved = unsavedNow(client);
     openExample(client, name).then(
       () => {
+        garmentName.fromExample(name);
         const text = strings.exampleOpened.replace('{name}', strings.example[name]);
         if (!empty) noticeReplaced(client, false, unsaved, text, text);
-        wearOpenedExample(client);
+        wearNow(client);
       },
       (e: unknown) => {
         console.warn('example not loaded', e);

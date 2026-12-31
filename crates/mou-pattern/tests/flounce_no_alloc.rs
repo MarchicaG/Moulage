@@ -5,14 +5,17 @@
 //! counts every block allocated by the process, so nothing else may run
 //! concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use glam::DVec2;
 use mou_pattern::flounce::{FlounceInput, FlounceOrigin, FlouncePiece, flounce};
 use mou_pattern::outline::PatternPiece;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(nothing_is_allocated_once_the_buffers_have_grown);
+}
 
-#[test]
 fn nothing_is_allocated_once_the_buffers_have_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let (mut piece, mut out) = (FlouncePiece::new(), PatternPiece::new());

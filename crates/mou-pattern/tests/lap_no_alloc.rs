@@ -6,6 +6,8 @@
 //! counts every block allocated by the process, so nothing else may run
 //! concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod lap_common;
 
 use lap_common::{Front, Neck};
@@ -14,10 +16,10 @@ use mou_pattern::lap::{
 };
 use mou_pattern::outline::PatternPiece;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(nothing_is_allocated_once_the_buffers_have_grown);
+}
 
-#[test]
 fn nothing_is_allocated_once_the_buffers_have_grown() {
     let front = Front {
         width: 240.0,

@@ -122,11 +122,11 @@ export function toggleWorn(
 }
 
 /**
- * An example was just opened: turns "Addosso" on so the garment is seen to fall. Not after the person turned it
+ * An example was just opened, or an elastic put: turns "Addosso" on so the garment is seen to fall. Not after the person turned it
  * off in this session, nor with `?addosso=no` (tests). If the first fall cannot go on (weak device, garment not
  * ready) the switch goes off again, so nothing new is said. Not remembered: it is not the person's choice.
  */
-export function wearOpenedExample(
+export function wearNow(
   client: Pick<CoreClient, 'dispatch' | 'getState' | 'subscribe'>,
   {
     search = typeof window === 'undefined' ? '' : window.location.search,

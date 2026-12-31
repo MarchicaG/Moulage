@@ -186,14 +186,7 @@ fn a_flounce_that_cannot_be_worn_is_said_and_stays_in_the_pattern() {
         // The deepest and fullest on the widest hem.
         ("gonna-ruota", 54, HEM, 150.0, 3.0, FlounceLeftOut::TooLarge),
         // Round a wide armhole, laid over the shoulder and the side.
-        (
-            "abito-monospalla",
-            54,
-            CurveId(1),
-            80.0,
-            2.0,
-            FlounceLeftOut::Crossing,
-        ),
+        ("tuta", 44, CurveId(2), 150.0, 3.0, FlounceLeftOut::Crossing),
     ] {
         let mut engine = load(name, size);
         let mut scene = DrapeScene::new();

@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -16,14 +18,14 @@ use mou_pattern::outline::{OutlineWorkspace, PatternPiece, outline};
 use mou_pattern::piece::{PieceMesh, PieceWorkspace, extract};
 use mou_pattern::seams::{SeamInput, SeamTable, seams};
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(the_seams_do_not_allocate_once_the_table_has_grown);
+}
+
 fn the_seams_do_not_allocate_once_the_table_has_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

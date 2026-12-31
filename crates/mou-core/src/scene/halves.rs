@@ -3,8 +3,8 @@
 //!
 //! The piece is the region its seed is in (D32), so of two halves one has it and the other had
 //! nothing. [`PieceScene`] keeps the cut from before the step of the user ([`Before`], swapped with
-//! the new one, never copied), and [`PieceScene::cut_off`] looks up in it where each free region
-//! comes from. Who makes pieces of them is [`engine::halves`](crate::engine).
+//! the new one, or copied once at the start of a change of the body), and [`PieceScene::cut_off`] looks up
+//! in it where each free region comes from. Who makes pieces of them is [`engine::halves`](crate::engine).
 //!
 //! # A notch is no half
 //!
@@ -28,6 +28,8 @@ pub const HALF_MIN_MM2: f64 = 1000.0;
 /// How much of a region was of the piece for it to be a half of it. Under it the line only moved: it
 /// gave what was free beside the piece some more of it.
 const OF_PIECE: f64 = 0.98;
+/// A free area with less than this of the cloth of a piece is a gap beside it, not where its seed goes.
+const SEED_AREA: f64 = 0.1;
 /// A seed nearer to a line than this may be on the other side of it at another size, mm.
 const SEED_CLEAR_MM: f32 = 20.0;
 /// It is moved only where it is farther from the lines by this at least, mm.
@@ -42,6 +44,9 @@ pub(super) struct Before {
     pub centre: Option<bool>,
     /// The user began to move the lines: the last cut is put aside before the next one.
     pub wanted: bool,
+    /// Copied, not swapped: the body changes under the same lines, and the frames after the first find the
+    /// buffers of the cut as large as they were.
+    pub copied: bool,
     /// It was, and the next cuts leave it there.
     pub held: bool,
 }
@@ -56,10 +61,10 @@ pub struct CutOff {
 }
 
 impl PieceScene {
-    /// The user moves the lines: what they cut off is looked up in the cut as it is now, until
-    /// [`PieceScene::settle_halves`]. A new body cuts the same regions and needs none of this.
-    pub(crate) fn watch_halves(&mut self) {
-        self.before.wanted = true;
+    /// The user moves the lines, or, with `body`, changes the body under them: what they cut off, and the
+    /// seeds they went over, are looked up in the cut as it is now, until [`PieceScene::settle_halves`].
+    pub(crate) fn watch_halves(&mut self, body: bool) {
+        (self.before.wanted, self.before.copied) = (true, body);
     }
 
     /// The step of the user is over.
@@ -100,7 +105,7 @@ impl PieceScene {
                 }
                 let most = of.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
                 let (of, _) = most.filter(|&(_, own)| own >= OF_PIECE * all)?;
-                if self.is_notch(region, of) {
+                if self.region(of).is_none_or(|of| self.is_notch(region, of)) {
                     return None;
                 }
                 let seed = middle_of(mesh, body, self.deepest(region)?)?;
@@ -132,6 +137,65 @@ impl PieceScene {
         better.then(|| middle_of(mesh, body, deep)).flatten()
     }
 
+    /// The seeds a line went over when the body changed, and where they go: a piece that shares its area with
+    /// another now, while most of a free area was its own in the cut before. Its area is that one, or the
+    /// garment has a hole there; a sliver of a large piece is none. An area that was of no piece, as that of a piece taken away, is given to none.
+    pub(crate) fn seeds_passed(&self, body: &Topology) -> Vec<(PieceId, SurfacePoint)> {
+        let before = &self.before;
+        let Some(mesh) = self.mesh() else {
+            return Vec::new();
+        };
+        if !before.held || before.centre != Some(self.cuts_centre()) || !self.has_twins() {
+            return Vec::new();
+        }
+        let owned = |region: u32| *before.owners.get(region as usize)?;
+        let mut out: Vec<(PieceId, SurfacePoint)> = Vec::new();
+        // Of each piece, how much of its cloth there is on this body, wherever it went.
+        let mut cloth: Vec<(PieceId, f64)> = Vec::new();
+        for face in (0..mesh.region_count).flat_map(|r| mesh.region_faces(r)) {
+            let was = middle_of(mesh, body, *face).and_then(|p| before.mesh.region_at(p));
+            let Some(piece) = was.and_then(owned) else {
+                continue;
+            };
+            let mm2 = self.face_area(*face);
+            match cloth.iter_mut().find(|(id, _)| *id == piece) {
+                Some((_, all)) => *all += mm2,
+                None => cloth.push((piece, mm2)),
+            }
+        }
+        let sliver = |id: PieceId, own: f64| {
+            let mut all = cloth.iter();
+            all.any(|&(of, all)| of == id && own < SEED_AREA * all)
+        };
+        for region in (0..mesh.region_count).filter(|&r| self.free_region(r).is_some()) {
+            let mut of: Vec<(PieceId, f64)> = Vec::new();
+            let mut all = 0.0;
+            for &face in mesh.region_faces(region) {
+                let mm2 = self.face_area(face);
+                all += mm2;
+                let was = middle_of(mesh, body, face).and_then(|p| before.mesh.region_at(p));
+                let Some(piece) = was.and_then(owned) else {
+                    continue;
+                };
+                match of.iter_mut().find(|(id, _)| *id == piece) {
+                    Some((_, own)) => *own += mm2,
+                    None => of.push((piece, mm2)),
+                }
+            }
+            let most = of.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+            let most = most
+                .filter(|&(id, own)| own > 0.5 * all && self.shares_area(id) && !sliver(id, own));
+            let Some((id, _)) = most.filter(|(id, _)| out.iter().all(|o| o.0 != *id)) else {
+                continue;
+            };
+            let deep = self.deepest(region);
+            if let Some(seed) = deep.and_then(|face| middle_of(mesh, body, face)) {
+                out.push((id, seed));
+            }
+        }
+        out
+    }
+
     /// How far `at` is from the lines round `region`, mm; the centres of the body are none of them,
     /// and stay where they are at every size.
     fn off_lines(&self, region: u32, at: Vec3A) -> Option<f32> {
@@ -147,15 +211,15 @@ impl PieceScene {
         Some(near.fold(f32::INFINITY, f32::min))
     }
 
-    /// Whether `region` is cut out of one line of piece `of`: see the [module docs](self).
-    fn is_notch(&self, region: u32, of: PieceId) -> bool {
+    /// Whether `region` is cut out of one line of the piece whose area is `piece`: see the [module docs](self).
+    fn is_notch(&self, region: u32, piece: u32) -> bool {
         if [CurveId::CENTRE_FRONT, CurveId::CENTRE_BACK]
             .iter()
             .all(|&centre| self.region_borders(region, centre))
         {
             return false;
         }
-        let (Some(mesh), Some(piece)) = (self.mesh(), self.region(of)) else {
+        let Some(mesh) = self.last_cut() else {
             return true;
         };
         let round = mesh.arcs.iter().filter(|arc| {
@@ -173,7 +237,7 @@ impl PieceScene {
 
     /// Whether line or centre `curve` borders `region` on the current cut.
     pub(crate) fn region_borders(&self, region: u32, curve: CurveId) -> bool {
-        self.mesh().is_some_and(|mesh| {
+        self.last_cut().is_some_and(|mesh| {
             (0..).zip(&mesh.arcs).any(|(a, arc)| {
                 let own = arc.curve == curve.0;
                 !arc.ignored

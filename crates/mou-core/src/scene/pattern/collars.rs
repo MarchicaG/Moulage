@@ -66,13 +66,6 @@ pub(super) struct CollarState {
     trial: Trial,
 }
 
-impl CollarState {
-    /// What tries buttons down a centre that has none.
-    pub fn buttons(&mut self) -> &mut ButtonTrial {
-        &mut self.trial.buttons
-    }
-}
-
 /// A collar tried on another line, and the buttons it would need.
 #[derive(Default)]
 struct Trial {
@@ -83,7 +76,7 @@ struct Trial {
 
 /// Buttons tried down a front that is closed.
 #[derive(Default)]
-pub(super) struct ButtonTrial {
+struct ButtonTrial {
     /// The cut line without a margin on the centre, as that of a buttoned one.
     widths: Vec<f64>,
     cut: CutLine,
@@ -387,7 +380,7 @@ impl ButtonTrial {
     /// Cuts the laps of the buttons `on` the edges of `slot`, each of so many mm, one after the other as
     /// [`PatternScene::cut_laps`] does; `wide` are its wide margins. The first edge that takes none, and
     /// why.
-    pub fn laps_on(
+    fn laps_on(
         &mut self,
         (slot, wide): (&Slot, &[Wide]),
         on: impl Iterator<Item = (u32, f64)> + Clone,

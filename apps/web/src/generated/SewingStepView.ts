@@ -31,4 +31,8 @@ place?: ClosurePlace,
 /**
  * On a step `bias`: the borders it finishes. Absent on every other step.
  */
-bias?: BiasView, };
+bias?: BiasView, 
+/**
+ * On a step `elastic`: which, index in `PatternView.elastics`. Absent on every other step.
+ */
+elastic?: number, };

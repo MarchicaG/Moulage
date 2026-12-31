@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ClosureChip, Lost } from '../generated';
 import { setLanguage } from '../i18n';
 import type { CollarState } from './collarLogic';
-import { centreLoss, neckLoss, offPattern, remedyLoss, seamLoss, withLoss } from './lossLogic';
+import { centreLoss, neckLoss, offPattern, remedyLoss, seamLoss, withLoss, withOffLoss } from './lossLogic';
 import { pocketState } from './pocketLogic';
 import { toolsOf } from './toolPlan';
 import { strings } from '../strings';
 import { slitState } from './slitLogic';
 import { zipState } from './zipLogic';
 
-const none: Lost = { zip: false, fly: false, slit: false, pocket: false, band: false, facing: false, flounce: false, collar: false, cuff: false };
+const none: Lost = { zip: false, fly: false, slit: false, pocket: false, band: false, facing: false, flounce: false, collar: false, cuff: false, elastic: false, buttons: false, open: false };
 const flounce: Lost = { ...none, flounce: true };
 const chip = (over: Partial<ClosureChip> = {}): ClosureChip => ({ curve: 4, on: false, labelCm: 20, whole: false, askedCm: null, place: 'line', problem: null, note: null, held: null, ...over });
 const switches = (zip: Partial<ClosureChip>, slit: Partial<ClosureChip>) => [zipState(chip(zip))!, slitState(chip(slit))] as const;
@@ -22,11 +22,19 @@ describe('quello che un tocco toglie', () => {
     expect(withLoss(off, flounce)).toEqual({ on: false, help: 'Offerta. Toglie il volant dal cartamodello. «Annulla» rimette tutto.', tone: 'warn' });
     expect(withLoss(off, undefined)).toBe(off);
     expect(withLoss(off, none)).toBe(off);
+    expect(withLoss(off, { ...none, elastic: true }).help).toContain('Toglie l’elastico dal cartamodello');
     // Un tocco su quello acceso, o su uno spento per forza, non toglie altro.
     for (const state of [{ ...off, on: true }, { ...off, disabled: true }]) expect(withLoss(state, flounce)).toBe(state);
     // Della paramontura al posto del cinturino lo dice già la sua frase.
     expect(withLoss(off, { ...none, band: true }, 'band')).toBe(off);
+    expect(withLoss(off, { ...flounce, elastic: true }, 'band', 'elastic').help).toContain('Toglie il volant e l’elastico');
     expect(withLoss(off, { ...flounce, facing: true }).help).toContain('il volant e la paramontura');
+    expect(withLoss(off, { ...none, buttons: true }).help).toContain('Toglie i bottoni dal cartamodello');
+  });
+
+  it('il polsino che si toglie dice che cosa va via con lui', () => {
+    const on = { on: true, help: 'Alto 6 cm.', tone: 'info' as const };
+    expect(withOffLoss(on, flounce)).toMatchObject({ help: 'Alto 6 cm. Spegnerlo toglie anche il volant dal cartamodello.', tone: 'warn' });
   });
 
   it('cerniera e spacco hanno una frase sola: dice di quale dei due parla', () => {
@@ -35,7 +43,11 @@ describe('quello che un tocco toglie', () => {
     expect(seamLoss(zip, slit, { zip: flounce })).toMatch(/^Cerniera: toglie il volant/);
     expect(seamLoss(zip, slit, { zip: { ...none, slit: true }, slit: flounce })).toMatch(/^Cerniera: toglie lo spacco.*Spacco: toglie il volant/);
     expect(seamLoss(zip, slit, undefined)).toBeNull();
-    expect(seamLoss(...switches({ on: true }, { problem: 'noRoom' }), { zip: flounce, slit: flounce })).toBeNull();
+    expect(seamLoss(...switches({ on: true }, { problem: 'noRoom' }), { slit: flounce })).toBeNull();
+    // Senza la sua cerniera il capo si apre in un'altra cucitura, quella del volant.
+    const off = 'Spegnere la cerniera toglie anche il volant dal cartamodello. «Annulla» rimette tutto.';
+    expect(seamLoss(...switches({ on: true }, { problem: 'noRoom' }), { zip: flounce })).toBe(off);
+    expect(seamLoss(...switches({ on: true }, {}), { zip: flounce, slit: { ...none, pocket: true } })).toBe(`${off} Spacco: toglie la tasca dal cartamodello. «Annulla» rimette tutto.`);
     expect(seamLoss(zip, null, { zip: flounce, slit: flounce })).toMatch(/^Cerniera: /);
   });
 
@@ -44,6 +56,8 @@ describe('quello che un tocco toglie', () => {
     expect(centreLoss({ fold: zip, open: zip, buttons: zip })).toBe('Piega, aperto o bottoni: toglie la cerniera dal cartamodello. «Annulla» rimette tutto.');
     expect(centreLoss({ fold: { ...none, slit: true } })).toMatch(/^Piega: toglie lo spacco/);
     expect(centreLoss({ fold: flounce, seam: zip })).toMatch(/^Piega: toglie il volant.*Cucitura: toglie la cerniera/);
+    // I bottoni che se ne vanno sono quelli dell’altro centro, non quelli del tocco.
+    expect(centreLoss({ buttons: { ...none, buttons: true } })).toMatch(/^Bottoni: toglie i bottoni dell’altro centro dal cartamodello/);
     for (const nothing of [undefined, {}, { open: none }]) expect(centreLoss(nothing)).toBeNull();
   });
 
@@ -55,6 +69,8 @@ describe('quello che un tocco toglie', () => {
     // Che la paramontura prenda il posto del colletto è la scelta stessa: si dice, senza allarme.
     const collar: Lost = { ...none, collar: true };
     expect(neckLoss(neck({ chosen: 'collar' }), { facing: collar })).toMatchObject({ help: expect.stringMatching(/^Sbieco\. Paramontura: toglie il colletto/), tone: 'info', ahead: false });
+    expect(neckLoss(neck({ chosen: 'collar' }), { bias: collar })).toMatchObject({ help: expect.stringMatching(/^Sbieco\. Sbieco: toglie il colletto/), tone: 'info' });
+    expect(neckLoss(neck({ chosen: 'collar' }), { bias: collar, facing: collar })).toMatchObject({ help: expect.stringMatching(/^Sbieco\. Sbieco o paramontura: toglie il colletto/), tone: 'info' });
     expect(neckLoss(neck({ chosen: 'collar' }), { facing: { ...collar, zip: true } })).toMatchObject({ tone: 'warn', ahead: true });
   });
 
@@ -92,6 +108,7 @@ describe('quello che un tocco toglie', () => {
     expect(remedyLoss({ ...flounce, pocket: true })).toBe('The zip takes the flounce and the pocket off the pattern. “Undo” puts everything back.');
     expect(centreLoss({ buttons: { ...none, fly: true } })).toBe('Buttons: takes the zip with its fly off the pattern. “Undo” puts everything back.');
     expect(centreLoss({ fold: flounce, open: flounce })).toBe('Fold or open: takes the flounce off the pattern. “Undo” puts everything back.');
+    expect(centreLoss({ fold: { ...none, buttons: true } })).toBe('Fold: takes the buttons of the other centre off the pattern. “Undo” puts everything back.');
     expect(remedyLoss(undefined)).toBeNull();
     expect(remedyLoss({ ...none, collar: true, cuff: true })).toBe('The zip takes the collar and the cuff off the pattern. “Undo” puts everything back.');
     expect(offPattern({ collars: [{ problem: 'closed' }] as never })).toMatch(/^The collar is not on the pattern now\. ./);

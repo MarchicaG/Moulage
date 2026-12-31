@@ -10,6 +10,7 @@ pub mod flounce;
 pub mod gpu;
 pub mod grab;
 pub mod mesh;
+pub mod mirror;
 pub mod pack;
 pub mod place;
 pub mod sdf;

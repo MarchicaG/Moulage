@@ -36,7 +36,7 @@ function justText(entry: EntryView, at: EntryPlace): string {
   const { just, past, shoulders } = strings.entry;
   const [have, need] = [cm(entry.haveMm), cm(entry.needMm)];
   const how = Number(have) >= Number(need) ? just.room : entry.shoulders ? just.arms : just.effort;
-  return how(wayText(entry), (entry.shoulders ? shoulders : past)(at, have, need));
+  return how(wayText(entry), entry.shoulders ? shoulders(at, have, need) : past(at, have, need, entry.opened));
 }
 
 /** What to widen where no zip is enough. */
@@ -71,10 +71,26 @@ function wayText(entry: EntryView): string {
   return entry.way === 'head' ? strings.entry.head : strings.entry.feet;
 }
 
+/** The button of the zip the core proposes, or of the two: one tap puts both. */
+function zipAction({ remedy, also }: EntryView, closures: PatternView['closures'], letter: (label: number) => string): EntryAction | null {
+  const first = remedy?.parts[0];
+  if (remedy === null || first === undefined) return null;
+  const has = remedy.parts.some((p) => closures?.some((c) => c.curve === p.curve && c.problem === null) === true);
+  const zipOf = (r: typeof remedy) => ({ cm: wholeCm(r.mm), seam: letter(r.label) });
+  if (also !== null) return { curve: first.curve, text: strings.entry.putTwo, title: strings.entry.putTwoTitle(zipOf(remedy), zipOf(also)) };
+  return { curve: first.curve, text: has ? strings.entry.longer : strings.entry.put, title: strings.entry.putTitle(zipOf(remedy)) };
+}
+
 /** The sentence and its button; `null` where the core says nothing. */
 export function entryLine(pattern: Pick<PatternView, 'entry' | 'closures'> | null | undefined, letter: (label: number) => string): EntryLine | null {
   const entry = pattern?.entry;
-  if (entry == null || entry.verdict === 'unknown' || entry.way === null) return null;
+  if (entry == null) return null;
+  // Not known, but for the zip with which the wearer surely gets in.
+  if (entry.verdict === 'unknown') {
+    const action = zipAction(entry, pattern?.closures, letter);
+    return action === null ? null : { tone: 'info', text: entry.also === null ? strings.entry.unsure : strings.entry.unsureTwo, action };
+  }
+  if (entry.way === null) return null;
   const measured = entry.at === null ? null : measure(entry, entry.at);
   switch (entry.verdict) {
     case 'yes':
@@ -84,15 +100,11 @@ export function entryLine(pattern: Pick<PatternView, 'entry' | 'closures'> | nul
     case 'stretch':
       return measured === null ? null : { tone: 'info', text: strings.entry.stretch(measured), action: null };
     case 'no': {
-      const { remedy, also } = entry;
-      const first = remedy?.parts[0];
+      const action = zipAction(entry, pattern?.closures, letter);
       const what = entry.at === null || measured === null ? strings.entry.no.any : `${stuck(entry, entry.at)}: ${measured}`;
-      if (remedy === null || first === undefined) return { tone: 'warn', text: `${what}. ${widenText(entry)}`, action: null, first: firstOf(entry, measured, widenText(entry)) };
-      const has = remedy.parts.some((p) => pattern?.closures?.some((c) => c.curve === p.curve && c.problem === null) === true);
-      const zipOf = (r: typeof remedy) => ({ cm: wholeCm(r.mm), seam: letter(r.label) });
-      // One tap puts both.
-      if (also !== null) return { tone: 'warn', text: `${what}. ${strings.entry.two}`, first: firstOf(entry, measured, strings.entry.two), action: { curve: first.curve, text: strings.entry.putTwo, title: strings.entry.putTwoTitle(zipOf(remedy), zipOf(also)) } };
-      return { tone: 'warn', text: `${what}.`, first: firstOf(entry, measured, ''), action: { curve: first.curve, text: has ? strings.entry.longer : strings.entry.put, title: strings.entry.putTitle(zipOf(remedy)) } };
+      if (action === null) return { tone: 'warn', text: `${what}. ${widenText(entry)}`, action: null, first: firstOf(entry, measured, widenText(entry)) };
+      if (entry.also !== null) return { tone: 'warn', text: `${what}. ${strings.entry.two}`, first: firstOf(entry, measured, strings.entry.two), action };
+      return { tone: 'warn', text: `${what}.`, first: firstOf(entry, measured, ''), action };
     }
   }
 }

@@ -387,6 +387,7 @@ pub(super) fn pocket_steps(
                 closure: None,
                 place: None,
                 bias: None,
+                elastic: None,
             },
         );
     }

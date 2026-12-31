@@ -9,7 +9,7 @@ use mou_sim::gpu::solver::{
     self, BandBuffers, FieldBuffers, HingeBuffers, Passes, Plan, Solver, SolverBindings,
     SolverBuffers,
 };
-use mou_sim::pack::Garment;
+use mou_sim::pack::{Garment, RestVertex};
 use mou_sim::sdf::SdfGrid;
 
 /// A device of the machine, with timestamp queries when the adapter has them.
@@ -352,6 +352,8 @@ pub struct SolverSet {
     ranges: wgpu::Buffer,
     /// The skin, for whoever sets one before binding: `None` is no collision.
     pub field: Option<FieldSet>,
+    /// The rest vertices: the twins of the pass of the mirror.
+    rest: wgpu::Buffer,
     pub vertex_count: u32,
     /// Elements of the per-vertex buffers past the garment.
     pub spare: usize,
@@ -428,6 +430,16 @@ impl SolverSet {
             plan: Plan::write(&gpu.queue, &ranges, garment).expect("a plan"),
             ranges,
             field: None,
+            rest: {
+                // The spare vertices name twins far out of the garment.
+                let mut rest = garment.rest.clone();
+                let far = RestVertex {
+                    twin: u32::MAX,
+                    ..RestVertex::default()
+                };
+                rest.resize(n + spare, far);
+                storage("test.rest", bytemuck::cast_slice(&rest))
+            },
             vertex_count: u32::try_from(n).expect("few vertices"),
             spare,
         };
@@ -477,6 +489,7 @@ impl SolverSet {
                 uniforms: &f.uniforms,
                 view: &f.view,
             }),
+            rest: Some(&self.rest),
         }
     }
 

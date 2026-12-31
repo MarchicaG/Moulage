@@ -483,7 +483,7 @@ fn flounced(input: &PackInput<'_>, times: &[f32], flounce: Option<Flounced>) -> 
 
 /// Two halves sewn together and a third sheet sewn on the same line, the flounce: the seam under it
 /// is solved once more, after the others, and closes; on a border the links are each there once;
-/// without a flounce nothing changes to the byte.
+/// a third sheet that is not said to be a flounce is packed as any piece.
 #[test]
 fn the_seam_a_flounce_hangs_in_is_solved_again_and_closes() {
     let (sheet, mut start, mut links) = two_halves(4, 6, 0.0);
@@ -512,18 +512,28 @@ fn the_seam_a_flounce_hangs_in_is_solved_again_and_closes() {
     let bare = flounced(&input, &times, None);
     assert_eq!(bare.bytes().all(), stiffened(&input, &times).bytes().all());
     assert!(!bare.shared_speed);
-    assert_eq!(bare.links.len(), 2 * line);
+    // A third sheet that is not a flounce is a piece as the others: the pairs its links open
+    // are solved again, as any pair a later link opens.
+    assert_eq!(bare.links.len(), 3 * line);
+    assert!(
+        bare.links[2 * line..]
+            .iter()
+            .all(|l| links[..line].contains(l))
+    );
 
     let on = |in_seam| flounced(&input, &times, Some(Flounced { first, in_seam }));
     let hem = on(false);
     assert!(hem.shared_speed);
     assert_eq!(
-        (&hem.links, &hem.link_colors),
-        (&bare.links, &bare.link_colors)
+        (&hem.links[..], &hem.link_colors[..]),
+        (
+            &bare.links[..2 * line],
+            &bare.link_colors[..bare.link_colors.len() - 1]
+        )
     );
 
     let garment = on(true);
-    assert_eq!(garment.link_colors.len(), bare.link_colors.len() + 1);
+    assert_eq!(garment.link_colors.len(), hem.link_colors.len() + 1);
     let again = &garment.links[2 * line..];
     assert_eq!(
         again,
@@ -669,15 +679,22 @@ proptest! {
         prop_assert_eq!(again.bytes().all(), garment.bytes().all());
 
         // With the last sheet a flounce in a seam: a cloth the solver takes, the links of before in
-        // their colours and at most one colour after them, of seams of the garment.
+        // their colours and at most two colours after them, of seams of the garment: those that
+        // end on a cord, which the garment alone has too (there with the seams of what is now
+        // the flounce), and the seam the flounce hangs in.
         let first = (copies as u32 - 1) * per;
         let with = flounced(&input, &times, Some(Flounced { first, in_seam: true }));
-        let own = garment.links.len();
-        prop_assert_eq!(&with.links[..own], &garment.links[..]);
-        prop_assert!(with.link_colors.starts_with(&garment.link_colors));
-        prop_assert!(with.link_colors.len() <= garment.link_colors.len() + 1);
+        let own = links.len();
+        let colours = garment.link_colors.partition_point(|&end| end as usize <= own);
+        prop_assert_eq!(&with.links[..own], &garment.links[..own]);
+        prop_assert!(with.link_colors.starts_with(&garment.link_colors[..colours]));
+        prop_assert!(garment.link_colors.len() <= colours + 1);
+        prop_assert!(with.link_colors.len() <= colours + 2);
         for link in &with.links[own..] {
             prop_assert!(link.rest1 == 0.0 && link.a < first && link.b < first);
+        }
+        for link in &garment.links[own..] {
+            prop_assert!(link.rest1 == 0.0);
         }
     }
 }

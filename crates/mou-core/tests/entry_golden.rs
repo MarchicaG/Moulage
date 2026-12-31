@@ -17,7 +17,7 @@
 //!   bust. Not with legs joined at the fork. All of it goes over the shoulders first
 //!   ([`SHOULDERS`]): with 20 mm of room or less it is just enough, 74 short it is shut, and a skirt,
 //!   which takes both arms at once, is just enough at best. Then the feet are named if they are
-//!   as good.
+//!   as good, and always where the neckline opens: a dress with a zip down to the hips is stepped into.
 //! - **Sleeves**: the hem lets the hand through, whichever the way.
 //! - A border or a section an opening goes across asks for nothing ([`Way::Undone`]: all of
 //!   them are open, the garment is put on like a jacket).
@@ -135,6 +135,14 @@ const WAIST_10: Sizes = [
 /// With 10 mm, held at the waist (D191): 5 mm more.
 const WAIST_HELD: Sizes = [
     605.5, 645.5, 685.8, 725.7, 765.8, 826.6, 866.4, 906.6, 946.4,
+];
+/// A waist with an elastic (M11): the widest of the trunk under it, some 35 mm more than the hips, and 40 mm.
+const PULLED_ON: Sizes = [
+    931.2, 971.0, 1013.6, 1055.6, 1097.7, 1161.0, 1202.1, 1242.0, 1282.0,
+];
+/// The same on trousers: the corner of the front is rounded, which takes 1 mm.
+const PULLED_ON_LEGS: Sizes = [
+    930.2, 969.9, 1012.5, 1054.4, 1096.4, 1159.7, 1200.7, 1240.6, 1280.7,
 ];
 /// Hem of a leg.
 const LEG: Sizes = [
@@ -302,22 +310,29 @@ const ABITO: Garment = Garment {
     },
     worn: Answer {
         verdict: Verdict::Yes,
-        way: Way::Head,
-        counts: &[reckoned(Place::Hips, BUST, HIP_ABITO)],
+        way: Way::Feet,
+        counts: &[reckoned(Place::Hips, HIPS, HIP_ABITO)],
     },
-    doubt: "Which place to name when it is shut: neckline and waist are short by nearly as much (175 and 168 mm at 38, 153 and 168 at 54), and the tightest changes with the size. With the zip either way is good: over the head, as one puts on a dress.",
+    doubt: "Which place to name when it is shut: neckline and waist are short by nearly as much (175 and 168 mm at 38, 153 and 168 at 54), and the tightest changes with the size. With the zip either way is good: by the feet, as one steps into a dress that opens down to the hips.",
+};
+
+/// Hem of `gonna-guidata`.
+const GUIDATA_HEM: Sizes = [
+    1315.2, 1410.2, 1491.3, 1550.4, 1609.3, 1694.5, 1738.5, 1766.4, 1792.3,
+];
+
+/// The way into a garment with an elastic at the waist.
+const PULLED: Answer = Answer {
+    verdict: Verdict::Yes,
+    way: Way::Feet,
+    counts: &[read(Place::Waist, HIPS, PULLED_ON)],
 };
 
 /// The waist is some 260 mm short of the hips. The opening ends at the line of the hips, which has
 /// to let them through.
 const GONNA_GUIDATA: Garment = Garment {
     name: "gonna-guidata",
-    rings: &[
-        [
-            1315.2, 1410.2, 1491.3, 1550.4, 1609.3, 1694.5, 1738.5, 1766.4, 1792.3,
-        ],
-        WAIST_0,
-    ],
+    rings: &[GUIDATA_HEM, WAIST_0],
     waist_seam: None,
     traced_hem: Some((1, HIP_GUIDATA)),
     opening: Some([
@@ -337,7 +352,7 @@ const GONNA_GUIDATA: Garment = Garment {
     doubt: "Which way to name: by the feet, as one puts on a skirt, the hips have 1 to 2 mm of room because the skirt has no ease, as at rest: `Just` by the rule. Over the head they let the bust through, but the shoulders have 98 mm too many at 38 and 60 to spare at 54, with both arms still to go in: no better, so the feet.",
 };
 
-const GARMENTS: [Garment; 17] = [
+const GARMENTS: [Garment; 19] = [
     ABITO,
     GONNA_GUIDATA,
     // The two with a cascading flounce (M8): it hangs from the garment and closes nothing, so the
@@ -349,6 +364,28 @@ const GARMENTS: [Garment; 17] = [
     Garment {
         name: "gonna-volant",
         ..GONNA_GUIDATA
+    },
+    // The two pulled on by an elastic at the waist (M11): it opens for the hips by itself, so they go on
+    // with nothing open.
+    Garment {
+        name: "gonna-elastico",
+        rings: &[GUIDATA_HEM, PULLED_ON],
+        opening: None,
+        shut: PULLED,
+        worn: PULLED,
+        doubt: "",
+        ..GONNA_GUIDATA
+    },
+    Garment {
+        name: "pantaloni-elastico",
+        rings: &[LEG, LEG, PULLED_ON_LEGS],
+        waist_seam: None,
+        traced_hem: None,
+        opening: None,
+        open_centre: false,
+        shut: PULLED,
+        worn: PULLED,
+        doubt: "",
     },
     // `corpetto-manica`, buttoned in front with the back on the fold (M8).
     Garment {
@@ -468,9 +505,9 @@ const GARMENTS: [Garment; 17] = [
         },
         worn: Answer {
             verdict: Verdict::Yes,
-            way: Way::Head,
+            way: Way::Feet,
             counts: &[
-                reckoned(Place::Hips, BUST, HIP_LUNGO),
+                reckoned(Place::Hips, HIPS, HIP_LUNGO),
                 read(Place::Sleeve, HAND, CUFF),
             ],
         },
@@ -478,15 +515,16 @@ const GARMENTS: [Garment; 17] = [
     },
     // No centre, so no opening. The waist is 168 mm short at every size. By the feet it is worse:
     // the hips are 60 mm more than the bust.
+    // Its ease is held at the bust: the armhole and the top border are those without.
     Garment {
         name: "abito-monospalla",
         rings: &[
-            ARM_5,
+            ARM_0,
             [
-                710.0, 741.8, 772.9, 801.2, 826.7, 855.4, 878.5, 894.8, 911.8,
+                684.1, 715.6, 746.1, 774.6, 800.2, 832.5, 854.0, 870.4, 888.2,
             ],
             [
-                1952.0, 1988.8, 2027.6, 2067.8, 2108.1, 2170.2, 2210.1, 2249.7, 2288.3,
+                1952.0, 1988.8, 2027.6, 2067.7, 2108.0, 2170.0, 2209.7, 2249.0, 2287.3,
             ],
         ],
         waist_seam: Some((4, WAIST_5)),
@@ -882,7 +920,12 @@ fn the_verdicts_follow_from_the_counts() {
                 );
             }
         }
-        // Shut, none can be put on; an opening is what makes the difference.
+        // Shut, only those pulled on by an elastic can be put on; for the others an opening is what
+        // makes the difference.
+        if g.name.ends_with("-elastico") {
+            assert_eq!(g.shut.verdict, Verdict::Yes, "{}", g.name);
+            continue;
+        }
         assert_eq!(g.shut.verdict, Verdict::No, "{}", g.name);
         let opens = g.open_centre || g.opening.is_some();
         assert_eq!(g.worn.verdict != Verdict::No, opens, "{}", g.name);

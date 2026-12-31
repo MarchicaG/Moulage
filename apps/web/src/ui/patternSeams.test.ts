@@ -85,12 +85,12 @@ describe('the difference of a seam', () => {
 describe('the readout of an edge', () => {
   const pattern = sample.pattern;
   it('names a seam by its letter, with its length and margin', () => {
-    expect(edgeReadout(pattern, paths, { type: 'edge', piece: 0, curve: 2 })).toMatch(/^Cucitura A · 5\d\d mm · margine 15 mm$/);
+    expect(edgeReadout(pattern, paths, { type: 'edge', piece: 0, curve: 2 })).toMatch(/^Cucitura A · 5\d(,\d)? cm · margine 1,5 cm$/);
   });
   it('names the hem and says how much it was lengthened', () => {
-    expect(edgeReadout(pattern, paths, { type: 'edge', piece: 0, curve: 1 })).toMatch(/^Orlo · 26\d mm · margine 30 mm$/);
+    expect(edgeReadout(pattern, paths, { type: 'edge', piece: 0, curve: 1 })).toMatch(/^Orlo · 26(,\d)? cm · margine 3 cm$/);
     const dropped = { ...pattern, pieces: pattern.pieces.map((p) => ({ ...p, edges: p.edges.map((e) => (e.curve === 1 ? { ...e, dropMm: 40 } : e)) })) };
-    expect(edgeReadout(dropped, paths, { type: 'edge', piece: 0, curve: 1 })).toMatch(/margine 30 mm · allungato di 40 mm$/);
+    expect(edgeReadout(dropped, paths, { type: 'edge', piece: 0, curve: 1 })).toMatch(/margine 3 cm · allungato di 4 cm$/);
   });
   it('shows the letters of every stretch of the selected line, not only the first', () => {
     const seam = (label: number, edge: number): SeamView => ({ ...pattern.seams[0]!, label, diffMm: null, sides: [{ piece: 0, edge }, { piece: 1, edge }] });
@@ -103,7 +103,7 @@ describe('the readout of an edge', () => {
       pieces: pattern.pieces.map((p, i) => (i === 0 ? { ...p, edges: [...p.edges, { ...p.edges[idx]!, lenMm: 100 }] } : p)),
       seams: [seam(2, idx), seam(3, edges.length)],
     };
-    expect(edgeReadout(withSecond, paths, { type: 'edge', piece: 0, curve: 2 })).toMatch(/^Cuciture C\+D · \d+ mm/);
+    expect(edgeReadout(withSecond, paths, { type: 'edge', piece: 0, curve: 2 })).toMatch(/^Cuciture C\+D · [\d,]+ cm/);
   });
   it('calls an edge with nothing sewn to it free, and says nothing without an edge', () => {
     expect(edgeReadout(pattern, paths, { type: 'edge', piece: 0, curve: 3 })).toMatch(/^Bordo libero · /);

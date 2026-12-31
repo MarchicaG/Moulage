@@ -166,6 +166,8 @@ input[type='range']:disabled { opacity: 0.45; cursor: default; }
 .lines-tray .lines-bar { grid-column: 1 / -1; justify-content: space-between; padding: 0; background: none; box-shadow: none; }
 .lines-tray .lines-bar .danger:only-child { margin: auto; }
 .app[data-compact='true'] :is(.lines-hint, .resume-bar) { bottom: 12px; }
+/* On a short phone the ways to start are all in sight: the card may be as tall as the body over it. */
+.app[data-compact='true'] .lines-hint[data-corner='true'] { max-height: calc(100% - 24px); }
 @container (max-width: 470px) {
   .view-dock button { padding: 0 7px; font-size: var(--small); }
   .rotate-strip { margin: 0 2px; }
@@ -492,6 +494,8 @@ button.ready-fabric { color: var(--warn); }
 .edge-tools { display: flex; flex-direction: column; gap: 6px; max-width: 100%; pointer-events: none; }
 .edge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .edge-row :is(.zip-row, .zip-pair) { display: contents; }
+/* A slider stays beside the switch it is of: alone on the next row it read as that of the tool after it. */
+.app:not([data-compact='true']) .edge-row .band-row:has(.band-slider) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
 .edge-row > button, .edge-row :is(button, input) { pointer-events: auto; }
 .edge-more { color: var(--accent); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .edge-say { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -506,6 +510,8 @@ button.ready-fabric { color: var(--warn); }
 /* On the table of a phone the sentence is at the top, under what is said of the edge, and the tools at the bottom, by the finger. */
 .edge-tools-phone { position: absolute; top: 42px; right: 8px; bottom: 58px; left: 8px; z-index: 1; flex-direction: column-reverse; justify-content: space-between; }
 .edge-tools-phone .edge-say { align-items: center; text-align: center; }
+/* A slider and the sentence that says what it does are read together: with one in the row the sentence comes down over it. */
+.edge-tools-phone:has(.band-slider) { justify-content: flex-start; }
 .app[data-compact='true'] .pane-table:has(.edge-tools-phone .edge-row > *) .pt-ruler { display: none; }
 :is(.edge-tools-phone, .lines-tray) .zip-switch { flex: 1 1 28%; min-width: 0; display: grid; grid-template-columns: 28px 1fr; align-content: center; gap: 0 7px; padding: 0 8px; line-height: 1.15; white-space: normal; text-align: left; }
 :is(.edge-tools-phone, .lines-tray) .zip-switch > .switch-track { grid-row: 1 / span 2; align-self: center; }

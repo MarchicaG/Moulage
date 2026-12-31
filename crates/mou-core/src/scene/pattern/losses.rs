@@ -7,39 +7,53 @@
 
 use glam::DVec2;
 use mou_mesh::body::passage::ADULT_HAND_MM;
-use mou_pattern::allowance::Wide;
-use mou_pattern::lap::LapError;
+use mou_pattern::allowance::{Allowances, CutLine, Sewing, Wide, cut_line_wide};
 use mou_pattern::outline::PatternPiece;
 use mou_pattern::rings::Rings;
 use mou_pattern::seams::SeamTable;
+use mou_pattern::sheet::CentreSide;
 
 use super::{
-    BandBuffers, Opening, OutlineCentre, PatternInput, PatternScene, SeamsOf, ShownCentre, Slot,
-    collars, decide, flounces, fly, hooks, laps, outline_kind, pockets, slits,
+    BandBuffers, FinishWs, Opening, OutlineCentre, PatternInput, PatternScene, SeamsOf,
+    ShownCentre, Slot, collars, decide, flounces, fly, held_laps, hooks, laps, outline_kind,
+    pockets, slits, straight_run,
 };
 use crate::lines::CurveId;
-use crate::pieces::{CentreKind, EdgeKey, PieceId};
+use crate::pieces::{CentreKind, EdgeKey, Edges, PieceId};
 use crate::scene::bands::{BandSet, CUFF_LEN_MIN_MM};
 use crate::scene::closures::ClosureSet;
 use crate::scene::collars::{COLLAR_FRONT_BUTTON_MM, CollarSet};
 use crate::scene::entry::{EntryOpenings, NO_ROOM_MM, Verdict};
 use crate::scene::facings::FacingSet;
 use crate::scene::fly::FlySet;
+use crate::scene::laps::LapSet;
 use crate::update::{CuffProblem, LapProblem, Lost};
+
+const CENTRES: [CurveId; 2] = [CurveId::CENTRE_FRONT, CurveId::CENTRE_BACK];
 
 /// What a tap puts, with the line it is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Put {
     Zip(CurveId),
+    /// The zip there is taken off.
+    NoZip,
     Slit(CurveId),
     Pocket(CurveId),
     Band(CurveId),
     Facing(CurveId),
     /// The collar of a neckline, with the buttons of its tap down a front that is closed.
     Collar(CurveId, bool),
+    /// A strip cut on the bias in the place of the finish of a neckline: that finish is taken off.
+    Bias,
     Cuff(CurveId),
+    /// The cuff there is taken off.
+    NoCuff,
     /// A zip down the front, which is sewn all along for it.
     FrontZip,
+    /// With the centres it sews, front and back.
+    Elastic(CurveId, [bool; 2]),
+    /// The elastic there is taken off.
+    NoElastic,
     /// Down a centre, with buttons of this many mm.
     Buttons(CurveId, u8),
     /// The centre of one piece laid on the fold, sewn or left open.
@@ -49,7 +63,20 @@ pub(crate) enum Put {
 impl Put {
     /// It changes how a centre is, and so the seams.
     pub(crate) const fn moves_centre(self) -> bool {
-        self.buttons().is_some() || matches!(self, Self::Centre(..) | Self::FrontZip)
+        match self {
+            Self::Centre(..) | Self::FrontZip => true,
+            Self::Elastic(_, [front, back]) => front || back,
+            _ => self.buttons().is_some(),
+        }
+    }
+
+    /// The centre whose buttons go by the tap itself, or are changed for others: nobody asks.
+    const fn own_buttons(self) -> Option<CurveId> {
+        match self {
+            Self::Buttons(centre, _) => Some(centre),
+            Self::Centre(edge, _) => Some(edge.curve),
+            _ => None,
+        }
     }
 
     /// The buttons it puts: the centre and how wide they are, mm.
@@ -71,6 +98,9 @@ pub(crate) struct Tried {
     pub shut_out: bool,
     /// Why the cuff would not hold.
     pub cuff: Option<CuffProblem>,
+    /// A piece is laid with another line straight, or a hem let down ends at another centre: what holds is
+    /// known only on the pattern made so.
+    pub lays_anew: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +114,8 @@ enum Kind {
     Flounce,
     Collar,
     Cuff,
+    Buttons,
+    Elastic,
 }
 
 /// Another set of all that is found at a finish after the seams; after a trial, junk to write over.
@@ -102,6 +134,10 @@ pub(super) struct TrialState {
     /// Per slot.
     marks: Vec<SlotMarks>,
     laps: laps::LapState,
+    /// Per slot.
+    cuts: Vec<SlotCuts>,
+    /// The rows of buttons that hold once their centre is laid straight.
+    laid: Vec<u32>,
     seam_table: SeamTable,
     seams_made: u64,
     /// The rings of the check "can it be put on?", and the openings it was asked with.
@@ -123,6 +159,7 @@ struct SlotMarks {
     banded: Vec<bool>,
     faced: Vec<bool>,
     flounced: Vec<bool>,
+    turned: Vec<f64>,
     lapped: Vec<bool>,
 }
 
@@ -134,7 +171,27 @@ impl SlotMarks {
         std::mem::swap(&mut self.banded, &mut fin.banded);
         std::mem::swap(&mut self.faced, &mut fin.faced);
         std::mem::swap(&mut self.flounced, &mut fin.flounced);
+        std::mem::swap(&mut self.turned, &mut fin.turned);
         std::mem::swap(&mut self.lapped, &mut fin.lapped);
+    }
+}
+
+/// The cut line of a slot the laps are cut on.
+#[derive(Default)]
+struct SlotCuts {
+    widths: Vec<f64>,
+    raw: Vec<bool>,
+    plain: CutLine,
+    cut: CutLine,
+}
+
+impl SlotCuts {
+    fn swap(&mut self, slot: &mut Slot) {
+        let fin = &mut slot.fin;
+        std::mem::swap(&mut self.widths, &mut fin.widths);
+        std::mem::swap(&mut self.raw, &mut fin.raw);
+        std::mem::swap(&mut self.plain, &mut fin.plain);
+        std::mem::swap(&mut self.cut, &mut fin.cut);
     }
 }
 
@@ -159,7 +216,6 @@ impl TrialState {
 
     /// What a [`Put::moves_centre`] changes before the finders run: how the centres are, and so the seams.
     fn swap_centres(&mut self, of: &mut PatternScene) {
-        std::mem::swap(&mut self.laps, &mut of.laps);
         std::mem::swap(&mut self.seam_table, &mut of.seam_table);
         std::mem::swap(&mut self.seams_made, &mut of.seams_made);
         self.shown.resize_with(of.slots.len(), ShownCentre::default);
@@ -269,6 +325,36 @@ fn width_above(piece: &PatternPiece, curve: CurveId, up: f64) -> Option<f64> {
     Some(before.distance(after))
 }
 
+/// What of `before` is not in `after`, for the tap `put`; nothing if the pattern would not have it `there`.
+fn gone(put: Put, before: &[(Kind, CurveId)], after: &[(Kind, CurveId)], there: bool) -> Lost {
+    let mut lost = Lost::default();
+    let gone = before.iter().filter(|own| there && !after.contains(own));
+    for &(kind, curve) in gone {
+        match kind {
+            // Its fly is said.
+            Kind::Zip => lost.zip |= !before.contains(&(Kind::Fly, curve)),
+            Kind::Fly => lost.fly = true,
+            Kind::Slit => lost.slit = true,
+            Kind::Pocket => lost.pocket = true,
+            Kind::Band => lost.band = true,
+            Kind::Facing => lost.facing = true,
+            Kind::Flounce => lost.flounce = true,
+            Kind::Collar => lost.collar = true,
+            Kind::Cuff => lost.cuff = true,
+            Kind::Buttons => lost.buttons |= put.own_buttons() != Some(curve),
+            Kind::Elastic => lost.elastic = true,
+        }
+    }
+    // What is taken off goes by the tap itself: nobody asks.
+    match put {
+        Put::NoZip => (lost.zip, lost.fly) = (false, false),
+        Put::NoCuff => lost.cuff = false,
+        Put::NoElastic => lost.elastic = false,
+        _ => {}
+    }
+    lost
+}
+
 impl PatternScene {
     /// Whether a cuff refused for `why` where the sleeve ends now may well hold where it goes, `up` mm
     /// higher: the end is too narrow here, and wide enough there.
@@ -297,7 +383,24 @@ impl PatternScene {
             && self.bands.is_empty()
             && self.facings.is_empty()
             && self.collars.set.is_empty()
-            && self.flounces.set.is_empty())
+            && self.flounces.set.is_empty()
+            && self.laps.set.held().next().is_none())
+    }
+
+    /// Whether the garment has a pocket that holds.
+    pub(crate) fn has_pockets(&self) -> bool {
+        self.pockets.set.pockets.iter().any(|p| p.problem.is_none())
+    }
+
+    /// Whether buttons hold down the centre `curve`.
+    pub(crate) fn has_buttons(&self, curve: CurveId) -> bool {
+        let mut held = self.laps.set.laps().iter().filter(|l| l.problem.is_none());
+        held.any(|l| {
+            let slot = self.seam_slot.get(l.piece as usize);
+            let slot = slot.and_then(|&slot| self.slots.get(slot as usize));
+            slot.and_then(|slot| slot.fin.opened.edges.get(l.edge as usize))
+                .is_some_and(|edge| edge.curve == curve.0)
+        })
     }
 
     /// The line of the collar on the neckline `curve` is part of, if it holds.
@@ -313,6 +416,18 @@ impl PatternScene {
         on.map(|c| c.curve)
     }
 
+    /// What is on the pattern now and is not on `laid`, the same garment as the tap `put` makes it.
+    pub(crate) fn lost_on(&self, laid: &Self, put: Put) -> Lost {
+        let held = |of: &Self| {
+            let mut out = Vec::new();
+            let flounce = of.flounces.set.held().map(|f| f.curve);
+            let own = (of.flies.shown(), &of.collars.set, &of.laps.set);
+            of.push_held(own, flounce, &mut out);
+            out
+        };
+        gone(put, &held(self), &held(laid), true)
+    }
+
     /// What is on the pattern now and would not be once `put` is there; nothing if the pattern would
     /// not have `put` either, but for the centres, which are as it says in any case; and whether the
     /// wearer would still get in. `input` has the settings of the document with `put` in them; the
@@ -322,34 +437,30 @@ impl PatternScene {
         let mut trial = std::mem::take(&mut self.trial);
         trial.before.clear();
         let flounce = self.flounces.set.held().map(|f| f.curve);
-        let of_now = (self.flies.shown(), &self.collars.set);
+        let of_now = (self.flies.shown(), &self.collars.set, &self.laps.set);
         self.push_held(of_now, flounce, &mut trial.before);
         trial.swap(self);
         if put.moves_centre() {
-            trial.swap_centres(self);
-            for (slot, was) in self.slots.iter_mut().zip(&trial.shown) {
-                slot.shown.clone_from(was);
-                let (id, mesh, shown) = (slot.id, &slot.mesh, &mut slot.shown);
-                if let Some((centre, mm)) = put.buttons() {
-                    shown.button(centre, mm, |edge| hooks(mesh, edge, input.body));
-                }
-                if let Put::Centre(edge, kind) = put
-                    && edge.piece == id
-                {
-                    shown.put(edge.curve, |_| (outline_kind(kind), 0, 0));
-                }
-                if put == Put::FrontZip {
-                    let sewn = outline_kind(CentreKind::Seam);
-                    shown.put(CurveId::CENTRE_FRONT, |_| (sewn, 0, 0));
-                }
-            }
-            trial.swap_hems(self, input);
-            self.find_seams(input.pieces, SeamsOf::Lengthened);
+            self.move_centres(&mut trial, put, input);
         }
-        self.find_trial(put.moves_centre(), input);
+        // The pieces are not opened again: a border a centre no longer lets open has no elastic.
+        let shut = match put {
+            Put::Centre(edge, _) => self.shut_elastics(edge.piece),
+            _ => Vec::new(),
+        };
+        let lays_anew = put.moves_centre() && {
+            let mut slots = self.slots.iter().zip(&trial.shown);
+            slots.any(|(slot, was)| {
+                // A hem let down holds or not by how the centre it ends at is.
+                let hem = !slot.fin.drops.is_empty() && slot.shown.kinds != was.kinds;
+                hem || slot.lays_anew()
+            })
+        };
+        self.find_trial(&mut trial, input);
+        self.free_elastics(&shut);
         trial.after.clear();
         let flounce = self.flounces.next.held().map(|f| f.curve);
-        let found = (self.flies.found(), &self.collars.next);
+        let found = (self.flies.found(), &self.collars.next, &self.laps.set);
         self.push_held(found, flounce, &mut trial.after);
         std::mem::swap(&mut trial.opens, &mut self.entry_ws.openings);
         let then = worn.then(|| self.check_entry(input, None)).flatten();
@@ -365,7 +476,12 @@ impl PatternScene {
         };
         let there = match put {
             // The centre is not sewn with them, also where they do not hold.
-            Put::Buttons(..) | Put::Centre(..) => true,
+            Put::Buttons(..)
+            | Put::Centre(..)
+            | Put::NoZip
+            | Put::Bias
+            | Put::NoCuff
+            | Put::NoElastic => true,
             Put::Zip(c) => trial.after.contains(&(Kind::Zip, c)),
             Put::FrontZip => trial.after.contains(&(Kind::Zip, CurveId::CENTRE_FRONT)),
             Put::Slit(c) => trial.after.contains(&(Kind::Slit, c)),
@@ -374,88 +490,160 @@ impl PatternScene {
             Put::Facing(c) => trial.after.contains(&(Kind::Facing, c)),
             Put::Collar(c, _) => trial.after.contains(&(Kind::Collar, c)),
             Put::Cuff(c) => trial.after.contains(&(Kind::Cuff, c)),
+            Put::Elastic(c, _) => trial.after.contains(&(Kind::Elastic, c)),
         };
         trial.swap(self);
+        std::mem::swap(&mut trial.laps, &mut self.laps);
         if put.moves_centre() {
             trial.swap_centres(self);
             for (own, slot) in trial.hems.iter_mut().zip(&mut self.slots) {
                 own.swap(slot);
             }
         }
-        let mut lost = Lost::default();
-        let gone = trial
-            .before
-            .iter()
-            .filter(|own| there && !trial.after.contains(own));
-        for &(kind, curve) in gone {
-            match kind {
-                // Its fly is said.
-                Kind::Zip => lost.zip |= !trial.before.contains(&(Kind::Fly, curve)),
-                Kind::Fly => lost.fly = true,
-                Kind::Slit => lost.slit = true,
-                Kind::Pocket => lost.pocket = true,
-                Kind::Band => lost.band = true,
-                Kind::Facing => lost.facing = true,
-                Kind::Flounce => lost.flounce = true,
-                Kind::Collar => lost.collar = true,
-                Kind::Cuff => lost.cuff = true,
-            }
-        }
+        let lost = gone(put, &trial.before, trial.after.as_slice(), there);
         self.trial = trial;
         Tried {
             lost,
             shut_out: then.is_some_and(|e| e.verdict == Verdict::No),
             cuff,
+            lays_anew,
         }
     }
 
-    /// The part of [`PatternScene::finish`] between the seams and the cut lines.
-    fn find_trial(&mut self, centre: bool, input: &PatternInput<'_>) {
+    /// Makes the centres as `put` has them, and the hems and the seams with them.
+    fn move_centres(&mut self, trial: &mut TrialState, put: Put, input: &PatternInput<'_>) {
+        trial.swap_centres(self);
+        for (slot, was) in self.slots.iter_mut().zip(&trial.shown) {
+            slot.shown.clone_from(was);
+            let (id, mesh, shown) = (slot.id, &slot.mesh, &mut slot.shown);
+            if let Some((centre, mm)) = put.buttons() {
+                shown.button(centre, mm, |edge| hooks(mesh, edge, input.body));
+            }
+            if let Put::Centre(edge, kind) = put
+                && edge.piece == id
+            {
+                shown.put(edge.curve, |_| (outline_kind(kind), 0, 0));
+            }
+            if put == Put::FrontZip {
+                let sewn = outline_kind(CentreKind::Seam);
+                shown.put(CurveId::CENTRE_FRONT, |_| (sewn, 0, 0));
+            }
+            if let Put::Elastic(_, sewn) = put {
+                for (centre, _) in CENTRES.into_iter().zip(sewn).filter(|(_, on)| *on) {
+                    shown.sew(centre);
+                }
+            }
+        }
+        trial.swap_hems(self, input);
+        self.find_seams(input.pieces, SeamsOf::Lengthened);
+    }
+
+    /// The part of [`PatternScene::finish`] between the seams and the laps. The laps on the table go to
+    /// `trial`, and those found are in their place: swapped back by who calls.
+    fn find_trial(&mut self, trial: &mut TrialState, input: &PatternInput<'_>) {
         self.find_closures(input);
         self.find_flies(input);
-        self.find_opening(input.body);
+        self.find_opening(input);
         self.find_slits(input);
         self.find_bands(input);
-        if centre {
-            // The bands start at them.
-            self.plan_laps(input.body);
-            self.refuse_laps();
-            self.laps.take_planned();
+        std::mem::swap(&mut trial.laps, &mut self.laps);
+        self.find_laps(trial, input);
+        // The bands start at them.
+        let collars = self.collars.next.held().count();
+        if !held_laps(&self.laps.set, true).eq(held_laps(&trial.laps.set, true)) {
             self.find_bands(input);
+            if self.collars.next.held().count() != collars {
+                self.find_laps(trial, input);
+            }
         }
         self.find_pockets(input);
     }
 
-    /// The rows planned that cannot be cut, as [`PatternScene::cut_laps`] would find them, are refused:
-    /// they take nothing away. A centre that is not straight now is laid straight for its buttons.
-    fn refuse_laps(&mut self) {
-        let mut trial = std::mem::take(&mut self.collars);
-        let laps = &mut self.laps.next;
-        for (piece, &slot) in (0..).zip(&self.seam_slot) {
-            let slot = &self.slots[slot as usize];
-            loop {
-                let own = laps.laps().iter();
-                let own = own.filter(|l| l.piece == piece && l.problem.is_none());
-                let on = own.map(|l| (l.edge, l.button_mm));
-                let cut = trial.buttons().laps_on((slot, &slot.fin.next_wide), on);
-                let edge = match cut {
-                    Ok(()) | Err((_, LapError::Bent)) => break,
-                    Err((edge, _)) => edge,
-                };
-                let mut own = laps.laps().iter();
-                let row = own.find(|l| (l.piece, l.edge) == (piece, edge));
-                let Some(row) = row.map(|l| l.row) else { break };
-                let of_row = laps.laps_mut().iter_mut().filter(|l| l.row == row);
-                of_row.for_each(|l| l.refuse(LapProblem::Shape));
+    /// The laps the pattern would have, those that cannot be cut refused.
+    fn find_laps(&mut self, trial: &mut TrialState, input: &PatternInput<'_>) {
+        self.plan_laps(input.body);
+        if self.laps.next.held().next().is_some() {
+            trial.cuts.resize_with(self.slots.len(), SlotCuts::default);
+            for (own, slot) in trial.cuts.iter_mut().zip(&mut self.slots) {
+                own.swap(slot);
+            }
+            self.refuse_laps(&mut trial.laid, input.doc_edges);
+            for (own, slot) in trial.cuts.iter_mut().zip(&mut self.slots) {
+                own.swap(slot);
             }
         }
-        self.collars = trial;
+        self.laps.take_planned();
+    }
+
+    /// The rows planned that cannot be cut are refused, as [`PatternScene::cut_laps`] does: they take
+    /// nothing away. A piece has one centre laid straight, and the tap may make it another.
+    fn refuse_laps(&mut self, laid: &mut Vec<u32>, edges: &Edges) {
+        let mut state = std::mem::take(&mut self.laps);
+        laid.clear();
+        for k in 0..state.next.laps().len() {
+            let own = &state.next.laps()[k];
+            let slot = self.slot_of(own.piece).filter(|_| own.problem.is_none());
+            let Some(slot) = slot.map(|i| &self.slots[i]) else {
+                continue;
+            };
+            let row = own.row;
+            match (slot.straight_now(own.edge), slot.straight_then(own.edge)) {
+                (false, true) => laid.push(row),
+                (true, false) => self.refuse_row(&mut state.next, (row, LapProblem::Bent)),
+                _ => {}
+            }
+        }
+        let laps = state.next.laps();
+        laid.retain(|&row| laps.iter().all(|l| l.row != row || l.problem.is_none()));
+        for slot in &mut self.slots {
+            if slot.fin.lapped.contains(&true) {
+                slot.cut_plain(edges, &mut self.fin_ws);
+            }
+        }
+        // Every turn but the last leaves a row out; one that is to be laid straight holds all the same.
+        while let Err((row, why)) = self.cut_all(&mut state) {
+            if why == LapProblem::Bent && laid.contains(&row) {
+                let own = state.next.laps_mut().iter_mut();
+                own.filter(|l| l.row == row)
+                    .for_each(|l| l.problem = Some(why));
+                continue;
+            }
+            self.refuse_row(&mut state.next, (row, why));
+            for k in 0..state.next.laps().len() {
+                let own = &state.next.laps()[k];
+                if let Some(slot) = self.slot_of(own.piece).filter(|_| own.row == row) {
+                    self.slots[slot].cut_plain(edges, &mut self.fin_ws);
+                }
+            }
+        }
+        let own = state.next.laps_mut().iter_mut();
+        for lap in own.filter(|l| laid.contains(&l.row) && l.problem == Some(LapProblem::Bent)) {
+            lap.problem = None;
+        }
+        self.laps = state;
+    }
+
+    fn slot_of(&self, piece: u32) -> Option<usize> {
+        let slot = *self.seam_slot.get(piece as usize)? as usize;
+        (slot < self.slots.len()).then_some(slot)
+    }
+
+    /// The laps of `row` are refused, and their edges have a margin again.
+    fn refuse_row(&mut self, laps: &mut LapSet, (row, why): (u32, LapProblem)) {
+        for lap in laps.laps_mut().iter_mut().filter(|l| l.row == row) {
+            lap.refuse(why);
+            let slot = self.slot_of(lap.piece);
+            let on = slot.and_then(|i| self.slots[i].fin.lapped.get_mut(lap.edge as usize));
+            if let Some(on) = on {
+                *on = false;
+            }
+        }
     }
 
     /// What holds of all that is sewn to a line.
     fn push_held(
         &self,
-        (flies, collars): (&FlySet, &CollarSet),
+        (flies, collars, laps): (&FlySet, &CollarSet, &LapSet),
         flounce: Option<CurveId>,
         out: &mut Vec<(Kind, CurveId)>,
     ) {
@@ -473,9 +661,68 @@ impl PatternScene {
         out.extend(bands.map(|b| (Kind::Band, b.curve)));
         let cuffs = self.bands.held_cuffs().map(|c| c.band.curve);
         out.extend(cuffs.map(|c| (Kind::Cuff, c)));
+        let elastics = self.bands.held_elastics().map(|e| e.band.curve);
+        out.extend(elastics.map(|c| (Kind::Elastic, c)));
         out.extend(collars.held().map(|c| (Kind::Collar, c.curve)));
         out.extend(self.facings.held().map(|f| (Kind::Facing, f.curve)));
         out.extend(flounce.map(|c| (Kind::Flounce, c)));
+        out.extend(laps.held().map(|l| {
+            let centre = match l.side {
+                CentreSide::Front => CurveId::CENTRE_FRONT,
+                CentreSide::Back => CurveId::CENTRE_BACK,
+            };
+            (Kind::Buttons, centre)
+        }));
+    }
+}
+
+impl Slot {
+    /// With the centres as they are shown now another line is laid straight than on the table.
+    fn lays_anew(&self) -> bool {
+        let shown = &self.shown;
+        let n = shown.kinds.len();
+        let run = straight_run(&shown.line, &shown.kinds, &shown.buttons);
+        let (start, len) = run.unwrap_or_default();
+        let then = (0..len).map(|k| super::to_u32((start + k) % n));
+        !then.eq(self.centre.straight.iter().copied())
+    }
+
+    /// Edge `edge` is laid straight on the table.
+    fn straight_now(&self, edge: u32) -> bool {
+        self.centre.straight.contains(&edge)
+    }
+
+    /// It will be, with the centres as they are shown now.
+    fn straight_then(&self, edge: u32) -> bool {
+        let shown = &self.shown;
+        let run = straight_run(&shown.line, &shown.kinds, &shown.buttons);
+        let (n, edge) = (shown.kinds.len(), edge as usize);
+        run.is_some_and(|(start, len)| edge < n && (edge + n - start) % n < len)
+    }
+
+    /// The cut line without the laps, with the finishes as they are found now.
+    fn cut_plain(&mut self, edges: &Edges, ws: &mut FinishWs) {
+        let mut widths = std::mem::take(&mut self.fin.widths);
+        self.margins(edges, &mut widths);
+        let mut raw = std::mem::take(&mut self.fin.raw);
+        self.raw_edges(&mut raw);
+        let mut plain = std::mem::take(&mut self.fin.plain);
+        let fin = &self.fin;
+        let allowances = Allowances {
+            widths: &widths,
+            centre_x: fin.centre_x,
+            centre: self.centre_kinds(),
+        };
+        let sewing = Sewing {
+            legs: &fin.legs,
+            free: &raw,
+        };
+        let (wide, ws) = (&fin.next_wide, &mut ws.allowance);
+        if cut_line_wide(&fin.opened, allowances, sewing, wide, ws, &mut plain).is_err() {
+            plain.clear();
+        }
+        let fin = &mut self.fin;
+        (fin.widths, fin.raw, fin.plain) = (widths, raw, plain);
     }
 }
 
@@ -490,6 +737,23 @@ impl ShownCentre {
                 (OutlineCentre::Open, mm, 0)
             }
         });
+    }
+
+    /// Sews `centre` where it is open or was asked for buttons: a fold stays.
+    fn sew(&mut self, centre: CurveId) {
+        let kinds = self.kinds.iter_mut().zip(&mut self.print);
+        let buttons = self.buttons.iter_mut().zip(&mut self.unbuttoned);
+        let edges = self.line.iter().zip(kinds).zip(buttons);
+        for ((_, (kind, print)), (own, refused)) in edges.filter(|((c, _), _)| **c == centre.0) {
+            if *kind != Some(OutlineCentre::Open) && *refused == 0 {
+                continue;
+            }
+            *kind = Some(OutlineCentre::Seam);
+            if let Some(print) = print {
+                print.kind = OutlineCentre::Seam;
+            }
+            (*own, *refused) = (0, 0);
+        }
     }
 
     /// Makes of each edge along `centre` what `is` says: its kind, the buttons on it, those refused.

@@ -77,6 +77,10 @@ impl Pieces {
                     .expect("a piece of the view")
             })
             .collect();
+        let held = |id: PieceId, k: usize| {
+            let mut own = view.elastic_edges.iter();
+            own.any(|e| (e.piece, e.edge as usize) == (id, k))
+        };
         Self {
             centres: views
                 .iter()
@@ -99,8 +103,12 @@ impl Pieces {
                     piece
                         .edges
                         .iter()
-                        .map(|e| match (e.kind, e.gather) {
-                            (PatternEdgeKind::Free, Some(g)) => g.from_mm / g.to_mm,
+                        .enumerate()
+                        .map(|(k, e)| match (e.kind, e.gather) {
+                            // An elastic stretches as far as its border.
+                            (PatternEdgeKind::Free, Some(g)) if !held(piece.id, k) => {
+                                g.from_mm / g.to_mm
+                            }
                             _ => 1.0,
                         })
                         .collect()

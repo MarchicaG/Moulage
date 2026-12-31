@@ -101,6 +101,7 @@ impl Part {
         Rigid {
             centre: &self.centre,
             legs: &self.legs,
+            rise: &[],
         }
     }
 }

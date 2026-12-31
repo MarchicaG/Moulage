@@ -42,6 +42,7 @@ mod collar_piece;
 mod collar_text;
 mod cuff;
 mod edging;
+mod elastic;
 mod entry;
 mod facing;
 mod flounce;
@@ -65,7 +66,8 @@ use mou_pattern::allowance::{DartCap, NotchMark, NotchMarkKind, Pressed};
 use mou_pattern::hem::faces_down;
 use mou_pattern::outline::{CentreKind, PatternPiece};
 use mou_pattern::seams::{
-    SEAM_TOL_MM, SeamFit, SeamKind, SeamSide, SeamStep, SeamTable, StepKind, letters, sewing_order,
+    SEAM_TOL_MM, SeamFit, SeamKind, SeamSide, SeamStep, SeamTable, StepKind, letters, sew_last,
+    sewing_order,
 };
 use mou_pattern::sheet::{
     CentreSide, FABRIC_WIDTH_MM, FabricError, FabricLayout, FabricNeed, Layer, PageRect, Paper,
@@ -82,6 +84,7 @@ use canvas::{Align, Canvas, Frame, Ink, PT_PER_MM};
 pub use centre::{CentreMark, CentreOn};
 pub use collar::{COLLAR_PIECES, CollarNotch, CollarNote, CollarRefusal, Collars};
 pub use edging::{Edging, EdgingKind, strips_to_cut};
+pub use elastic::{ElasticNote, ElasticPlace, ElasticRefusal};
 pub use entry::{ENTRY_PLACES, EntryNote, EntryPlace, EntryRemedy, EntryVerdict, EntryWay};
 pub use facing::{Facing, FacingEndNote, FacingPartNote, FacingRefusal, Facings};
 pub use flounce::{FlounceHost, FlounceNote, FlounceRefusal, Flounces};
@@ -2661,6 +2664,7 @@ fn cover(
         fly::section(&mut c, meta, nest, chosen, &mut flow, x, 0.0);
         let under = fly::under_band(meta, nest);
         band::section(&mut c, &bands, under, &mut flow, x, 0.0, meta.lang);
+        elastic::section(&mut c, &bands, &mut flow, x, 0.0, meta.lang);
         let facings = facing::of_sizes(meta, nest);
         facing::section(&mut c, &facings, pieces, &mut flow, x, 0.0, meta.lang);
         lap::section(&mut c, pieces, seams, meta, nest, &mut flow, x, 0.0);
@@ -2861,6 +2865,7 @@ fn cover_page(
         fly::section(&mut c, meta, nest, chosen, &mut below, x0, after_mm);
         let under = fly::under_band(meta, nest);
         band::section(&mut c, &bands, under, &mut below, x0, after_mm, meta.lang);
+        elastic::section(&mut c, &bands, &mut below, x0, after_mm, meta.lang);
         facing::section(
             &mut c, &facings, pieces, &mut below, x0, after_mm, meta.lang,
         );
@@ -3123,6 +3128,23 @@ fn sewn_across(pieces: &[PrintPiece<'_>], seams: &SeamTable, open: &[ZipEdge]) -
     })
 }
 
+/// Whether each size has a hem that the step of the hems sews: those with an elastic have their own.
+fn hems_of(
+    pieces: &[PrintPiece<'_>],
+    seams: &SeamTable,
+    meta: &PrintMeta<'_>,
+    nest: Option<&Nest<'_>>,
+) -> Vec<(Option<u32>, bool)> {
+    let flounced = !flounce::none(meta, nest);
+    let one = |(k, (size, bands)): (usize, (Option<u32>, &Bands))| {
+        let (own, hem) = nest.map_or((pieces, meta.hem), |n| (n.layers[k].pieces, n.hems[k]));
+        let hem = elastic::other_hem(hem, own, seams, bands, flounced);
+        (size, hem)
+    };
+    let sizes = band::of_sizes(meta, nest);
+    sizes.into_iter().enumerate().map(one).collect()
+}
+
 /// The seams with the order of sewing: the end of the cover.
 #[allow(clippy::too_many_arguments)]
 fn sewing_part(
@@ -3149,13 +3171,10 @@ fn sewing_part(
     let found_zip = !bands.is_empty();
     let faced = lap::Faced::new(pieces, seams, meta, nest);
     let caught = faced.caught();
-    let hems: Vec<(Option<u32>, bool)> = match nest {
-        Some(nest) => (nest.sizes.iter().map(|&s| Some(s)))
-            .zip(nest.hems.iter().copied())
-            .collect(),
-        None => vec![(None, meta.hem)],
-    };
-    let order = steps_in_order(seams, &hems, &caught);
+    let ways = band::of_sizes(meta, nest);
+    let hems = hems_of(pieces, seams, meta, nest);
+    let crotch = seams.crotch_line(|p| Some(pieces.get(p as usize)?.piece));
+    let order = steps_in_order(seams, &hems, &caught, crotch);
     let late = found_zip || (order.1).is_some_and(|first| zip::any_after(chosen, &order.0, first));
     let facings = facing::of_sizes(meta, nest);
     let mut before_caught = Vec::new();
@@ -3185,12 +3204,8 @@ fn sewing_part(
     bands.extend(collar_text::steps(meta, nest, gathered));
     bands.extend(edging::steps(meta, nest));
     let under = fly::under_band(meta, nest);
-    bands.extend(band::steps(
-        &band::of_sizes(meta, nest),
-        under,
-        gathered,
-        meta.lang,
-    ));
+    bands.extend(band::steps(&ways, under, gathered, meta.lang));
+    bands.extend(elastic::waist_steps(&ways, meta.lang));
     bands.extend(cuff::steps(meta, nest, names, gathered));
     let mut band_lines = band::seam_lines(meta.bands, nest, names, meta.lang);
     band_lines.extend(facing::seam_lines(meta.facings, names, meta.lang));
@@ -3202,7 +3217,7 @@ fn sewing_part(
     let mut sewing = Sewing {
         names,
         presses: dart_presses(pieces, seams),
-        crotch: crotch_line(pieces, seams),
+        crotch,
         elastic: elastic_step(pieces, names, meta, nest),
         clipped: nest.map_or_else(
             || clipped(&[pieces], seams),
@@ -3228,8 +3243,9 @@ fn sewing_part(
             meta.lang,
         ),
         flounce: flounce::steps(meta, nest, (pieces, names), seams),
+        elastic_hems: elastic::hem_steps(&ways, pieces, names, meta.lang),
         last: lap::steps(meta, nest),
-        cuffs: band::of_sizes(meta, nest),
+        cuffs: ways,
         caught,
         before_caught,
     };
@@ -3727,12 +3743,18 @@ enum Across {
     Waistband,
     Cuffs,
     Both,
+    /// The casing of an elastic.
+    Casing,
 }
 
 fn waists(meta: &PrintMeta<'_>, nest: Option<&Nest<'_>>) -> Across {
     let sizes = band::of_sizes(meta, nest);
     let mut all = sizes.iter().flat_map(|(_, of)| &of.bands);
     let waist = all.clone().any(|b| b.cuff.is_none());
+    // A garment has one waist, and one with an elastic has no sleeves.
+    if sizes.iter().any(|(_, of)| of.has_casing()) {
+        return Across::Casing;
+    }
     match (all.any(|b| b.cuff.is_some()), waist) {
         (false, _) => Across::Waistband,
         (true, false) => Across::Cuffs,
@@ -3743,6 +3765,9 @@ fn waists(meta: &PrintMeta<'_>, nest: Option<&Nest<'_>>) -> Across {
 /// Where the waistband counted across the fabric is cut; empty if it lies along it, as the
 /// other pieces do.
 fn across_words(need: &FabricNeed, what: Across, lang: Lang) -> &'static str {
+    if need.across && what == Across::Casing {
+        return elastic::across_words(need.open_only_across, lang);
+    }
     if need.across && what != Across::Waistband {
         return cuff::across_words(need.open_only_across, what == Across::Both, lang);
     }
@@ -3768,6 +3793,7 @@ fn across_at_sizes(said: &str, sizes: &[u32], lang: Lang) -> String {
             let which = lang::pick(sizes.len(), "Taglia", "Taglie");
             let sizes: Vec<String> = sizes.iter().map(u32::to_string).collect();
             let own = said.replacen(" Il", " il", 1).replacen(" I ", " i ", 1);
+            let own = own.replacen(" La ", " la ", 1);
             format!(" {which} {}:{own}", sizes.join(", "))
         }
     }
@@ -4000,7 +4026,7 @@ struct Sewing<'a> {
     presses: Vec<(u32, Pressed)>,
     /// What the step of the hem says of the edges with an elastic.
     elastic: String,
-    /// The line of the centre that goes under the crotch ([`crotch_line`]).
+    /// The line of the centre that goes under the crotch ([`SeamTable::crotch_line`]).
     crotch: Option<u32>,
     /// The seams to clip, by their letters, and the piece on which.
     clipped: Vec<(u32, u32)>,
@@ -4018,6 +4044,8 @@ struct Sewing<'a> {
     pockets: Vec<pocket::Steps>,
     /// What makes the flounce and sews it on, on a border or in a seam.
     flounce: flounce::Steps,
+    /// The hems with an elastic in them, after the others.
+    elastic_hems: Vec<String>,
     /// The buttonholes and the buttons, after the hem.
     last: Vec<String>,
     /// The bands of each size, whose cuffs keep the end of a seam open.
@@ -4086,11 +4114,12 @@ fn open_centre_steps(
 }
 
 /// The steps of the order of sewing, those of the seams `caught` last but for the hem, and the first
-/// of these.
+/// of these, with what waits for them ([`sew_last`]).
 fn steps_in_order(
     seams: &SeamTable,
     hems: &[(Option<u32>, bool)],
     caught: &[u32],
+    crotch: Option<u32>,
 ) -> (Vec<SeamStep>, Option<usize>) {
     let mut steps = Vec::new();
     sewing_order(seams, hems.iter().any(|(_, hem)| *hem), &mut steps);
@@ -4098,9 +4127,7 @@ fn steps_in_order(
         let mut labels = s.seams.clone().filter_map(|n| seams.seams.get(n as usize));
         labels.any(|s| s.kind == SeamKind::Join && caught.contains(&s.label))
     };
-    if !caught.is_empty() {
-        steps.sort_by_key(|s| (s.kind == StepKind::Hem, catches(s)));
-    }
+    sew_last(seams, |label| caught.contains(&label), crotch, &mut steps);
     let first = steps.iter().position(catches);
     (steps, first)
 }
@@ -4109,7 +4136,7 @@ fn steps_in_order(
 /// C to C.", … "4. Sew the hem. …", the darts of the garment in one step. Empty without steps.
 fn sewing_text(table: &SeamTable, sewing: &mut Sewing<'_>, lang: Lang) -> Vec<String> {
     let some_hem = sewing.hems.iter().any(|(_, hem)| *hem);
-    let (steps, first_caught) = steps_in_order(table, &sewing.hems, &sewing.caught);
+    let (steps, first_caught) = steps_in_order(table, &sewing.hems, &sewing.caught, sewing.crotch);
     let mut said = Vec::new();
     let mut k = 0;
     let mut open = OpenCentres::new(sewing.openings);
@@ -4187,6 +4214,7 @@ fn sewing_text(table: &SeamTable, sewing: &mut Sewing<'_>, lang: Lang) -> Vec<St
         said.extend(slit::steps(sewing.slits, lang));
         said.extend_from_slice(&sewing.flounce.border);
     }
+    said.extend_from_slice(&sewing.elastic_hems);
     said.extend_from_slice(&sewing.last);
     for (n, step) in (1..).zip(&mut said) {
         *step = format!("{n}. {step}");
@@ -4369,28 +4397,6 @@ fn meet_words(
              arrivano a questo bordo devono combaciare: metti l\u{EC} i primi spilli."
         }
     }
-}
-
-/// How far from straight an edge of the centre is, mm, that goes under the crotch: that of a bodice
-/// or of a skirt bends by a few.
-const CROTCH_BEND_MM: f64 = 15.0;
-
-/// The line of the centre that goes under the crotch, by its curve: from the front waist to the back,
-/// where it meets the centre back.
-fn crotch_line(pieces: &[PrintPiece<'_>], seams: &SeamTable) -> Option<u32> {
-    let bent = |side: &SeamSide| {
-        let piece = pieces.get(side.piece as usize)?;
-        piece.piece.edges.get(side.edge as usize)?;
-        let line = piece.piece.edge_points(side.edge as usize);
-        let (from, to) = (*line.first()?, *line.last()?);
-        let along = (to - from).try_normalize()?;
-        let off = line.iter().map(|&p| along.perp_dot(p - from).abs());
-        Some(off.fold(0.0, f64::max) > CROTCH_BEND_MM)
-    };
-    let mut twins = seams.seams.iter().filter(|s| s.sides[1].twin);
-    twins
-        .find(|s| bent(&s.sides[0]) == Some(true))
-        .map(|s| s.curve)
 }
 
 /// What a step that sews a stretch of the crotch says of the two legs, with a space before: the

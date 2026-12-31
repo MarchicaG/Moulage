@@ -5,15 +5,14 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
 
 use make_golden::{Garment, golden_dir};
 use mou_core::{Command, Engine, Event, Mode, Paper};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -24,7 +23,10 @@ fn frame(engine: &mut Engine) {
     let _ = engine.write_update_json();
 }
 
-#[test]
+fn main() {
+    alone::run(frames_after_an_export_do_not_allocate);
+}
+
 fn frames_after_an_export_do_not_allocate() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

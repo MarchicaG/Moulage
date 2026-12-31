@@ -54,6 +54,11 @@
 //! - **Which end goes under**: that on the back edge of the opening, as a shirt; of an opening right
 //!   at the back, that on the side of the body. This too is read on the neutral body.
 //!
+//! # Elastics
+//!
+//! Those of the document (M11) are found before all of these, by [`super::elastics`]: their borders
+//! take nothing else, and the casings at the waists are the last bands of [`BandSet::held`].
+//!
 //! Nothing is allocated once the buffers have grown.
 
 use std::f64::consts::TAU;
@@ -62,7 +67,7 @@ use glam::{DVec2, DVec3};
 use mou_io::lang::{DerivedPiece, Lang};
 use mou_io::pdf::{
     Band, BandMeets, BandNotch, BandPart, BandRefusal, Bands as PrintBands, CuffNote, CuffOpening,
-    CuffRefusal, Opening, OpeningMark,
+    CuffRefusal, ElasticNote, ElasticPlace, ElasticRefusal, Opening, OpeningMark,
 };
 use mou_mesh::body::BodyAsset;
 use mou_pattern::allowance::{CutLine, NotchMark, notch_marks};
@@ -79,13 +84,14 @@ use mou_pattern::turn::Turns;
 
 use super::closures::{ClosureSet, SeamClosure, along_edge, ends_of, runs_along};
 use super::collars::CollarSet;
+use super::elastics::{ElasticAt, GarmentElastic};
 use super::entry::{CuffSeam, JUST_ROOM_MM, NO_ROOM_MM, OpenSpan, Verdict, is_sleeve};
 use super::facings::twin_of;
 use super::fly::{FLY_BAND_MM, FlySet, OVER_IS_WEARERS_RIGHT};
 use super::names::CutName;
 use crate::bands::Bands;
 use crate::lines::CurveId;
-use crate::update::{BandProblem, CuffProblem};
+use crate::update::{BandProblem, CuffProblem, ElasticProblem};
 
 /// Two places on the chain of a closure closer than this are the same, mm.
 const SAME_MM: f64 = 1e-6;
@@ -224,7 +230,7 @@ impl GarmentBand {
         })
     }
 
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             curve: CurveId(0),
             height_mm: 0.0,
@@ -240,7 +246,7 @@ impl GarmentBand {
         }
     }
 
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.problem = None;
         self.label = 0;
         self.opening = None;
@@ -278,6 +284,9 @@ const TO_BODY: f64 = 0.25;
 /// What the print adds to the line of a cuff for its number ([`Band::id`]): after those of all the
 /// waistbands, and never one of theirs.
 const CUFF_ID: u32 = 1 << 31;
+
+/// The same of the casing of an elastic.
+const CASING_ID: u32 = 1 << 30;
 
 /// The seam of a sleeve left open above its cuff.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -355,14 +364,16 @@ pub struct CuffsInput<'a> {
 /// the grain does: see [`BandPiece::outline`] for its frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BandCut {
-    /// Index into [`BandSet::bands`], or for a cuff into [`BandSet::cuffs`], and which of its
-    /// parts, of how many.
+    /// Index into [`BandSet::bands`], or for a cuff into [`BandSet::cuffs`] and for a casing into
+    /// [`BandSet::elastics`], and which of its parts, of how many.
     pub band: u32,
     pub part: u32,
     pub parts: u32,
     /// It is of a cuff; and it is cut twice.
     pub cuff: bool,
     pub pair: bool,
+    /// It is of the casing of an elastic.
+    pub casing: bool,
     /// "Waistband, cut 1 + interfacing": [`BandSet::set_names`].
     pub name: CutName,
     /// The seam line: edge 0 is the one sewn to the garment.
@@ -405,7 +416,10 @@ pub struct BandSet {
     /// The same of the cuffs.
     cuffs: Vec<GarmentCuff>,
     used_cuffs: usize,
-    /// The same of the parts, band after band, then cuff after cuff.
+    /// The same of the elastics ([`super::elastics`]).
+    pub(super) elastics: Vec<GarmentElastic>,
+    pub(super) used_elastics: usize,
+    /// The same of the parts, band after band, then cuff after cuff, then casing after casing.
     parts: Vec<BandCut>,
     used_parts: usize,
     /// See [`BandSet::joints`].
@@ -417,6 +431,7 @@ impl PartialEq for BandSet {
     fn eq(&self, other: &Self) -> bool {
         self.bands() == other.bands()
             && self.cuffs() == other.cuffs()
+            && self.elastics() == other.elastics()
             && self.joints == other.joints
     }
 }
@@ -435,6 +450,18 @@ pub struct BandWork {
     /// of the geometry.
     pub(super) corners: Vec<BandCorner>,
     pub(super) facing: FacingWorkspace,
+}
+
+impl BandWork {
+    /// The borders of the garment last read.
+    pub(super) fn rings(&self) -> &Rings {
+        &self.rings
+    }
+
+    /// A piece of it was not flattened yet.
+    pub(super) fn is_missing(&self) -> bool {
+        self.rings.missing > 0
+    }
 }
 
 /// The edges of a border on the pieces turned.
@@ -479,10 +506,19 @@ impl BandSet {
         self.cuffs().iter().filter(|c| c.problem.is_none())
     }
 
-    /// The waistbands and the cuffs that are cut, in the order of their letters.
+    /// The waistbands, the cuffs and the casings that are cut, in the order of their letters.
     pub fn held(&self) -> impl Iterator<Item = &GarmentBand> + '_ {
         let bands = self.bands().iter().filter(|b| b.problem.is_none());
-        bands.chain(self.held_cuffs().map(|c| &c.band))
+        let bands = bands.chain(self.held_cuffs().map(|c| &c.band));
+        bands.chain(self.casings())
+    }
+
+    /// The edges that take nothing else: those the bands of [`BandSet::held`] are sewn to, and the
+    /// hems with an elastic.
+    pub(super) fn taken_edges(&self) -> impl Iterator<Item = &RingEdge> + '_ {
+        let hems = self.held_elastics().filter(|e| e.casing().is_none());
+        let bands = self.held().chain(hems.map(|e| &e.band));
+        bands.flat_map(|b| &b.edges)
     }
 
     /// The band `cut` is a part of.
@@ -490,12 +526,15 @@ impl BandSet {
         let k = cut.band as usize;
         if cut.cuff {
             &self.cuffs()[k].band
+        } else if cut.casing {
+            &self.elastics()[k].band
         } else {
             &self.bands()[k]
         }
     }
 
-    /// The pieces to cut, band after band, each band from left to right; then the cuffs.
+    /// The pieces to cut, band after band, each band from left to right; then the cuffs, then the
+    /// casings.
     pub fn parts(&self) -> &[BandCut] {
         &self.parts[..self.used_parts]
     }
@@ -507,7 +546,7 @@ impl BandSet {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.used == 0 && self.used_cuffs == 0
+        self.used == 0 && self.used_cuffs == 0 && self.used_elastics == 0
     }
 
     /// Whether a slit of `slits` starts from a border that has a band. `work` is that of the
@@ -519,16 +558,22 @@ impl BandSet {
 
     /// Empties it, keeping the buffers.
     pub fn clear(&mut self) {
+        self.clear_bands();
+        self.used_elastics = 0;
+    }
+
+    /// The same but for the elastics.
+    fn clear_bands(&mut self) {
         self.used = 0;
         self.used_cuffs = 0;
         self.used_parts = 0;
         self.joints.clear();
     }
 
-    /// Reads the bands `doc` of a garment, which `work` has read ([`BandWork::read`]). The parts are
-    /// not cut yet: [`BandSet::cut`].
+    /// Reads the bands `doc` of a garment, which `work` has read ([`BandWork::read`]), after its
+    /// elastics ([`BandSet::find_elastics`]). The parts are not cut yet: [`BandSet::cut`].
     pub fn resolve(&mut self, doc: &Bands, input: &BandsInput<'_>, work: &mut BandWork) {
-        self.clear();
+        self.clear_bands();
         if doc.is_empty() {
             return;
         }
@@ -537,6 +582,10 @@ impl BandSet {
             return;
         }
         work.taken.clear();
+        let elastics = self.elastics[..self.used_elastics].iter();
+        let elastics = elastics.filter(|e| e.problem.is_none());
+        let rings = elastics.flat_map(GarmentElastic::rings);
+        work.taken.extend(rings.map(|r| r as usize));
         let mut label = u32::try_from(input.table.seams.len()).unwrap_or(u32::MAX);
         for (curve, height_mm) in doc.iter() {
             if self.used == self.bands.len() {
@@ -598,9 +647,12 @@ impl BandSet {
     /// Gives every band the margin of the edges it is sewn to, `of` a piece and its edge, so
     /// that the two cut edges lie one on the other. Before [`BandSet::cut`].
     pub fn set_margins(&mut self, of: impl Fn(u32, u32) -> Option<f64>) {
+        let elastics = self.elastics[..self.used_elastics].iter_mut();
+        let elastics = elastics.filter(|e| e.casing().is_some());
         let cuffs = self.cuffs[..self.used_cuffs].iter_mut();
         let bands = self.bands[..self.used].iter_mut();
-        for band in bands.chain(cuffs.map(|c| &mut c.band)) {
+        let cuffs = cuffs.map(|c| &mut c.band);
+        for band in bands.chain(cuffs).chain(elastics.map(|e| &mut e.band)) {
             let all = band
                 .sewn_edges()
                 .filter_map(|(piece, edge)| of(piece, edge));
@@ -620,7 +672,10 @@ impl BandSet {
         let bands = bands.map(|(b, band)| (b, band, false, false));
         let cuffs = (0..).zip(&self.cuffs[..self.used_cuffs]);
         let cuffs = cuffs.map(|(c, cuff)| (c, &cuff.band, true, cuff.pair()));
-        for (b, band, cuff, pair) in bands.chain(cuffs) {
+        let cut = bands.chain(cuffs).map(|own| (own, false));
+        let casings = (0..).zip(&self.elastics[..self.used_elastics]);
+        let casings = casings.filter_map(|(e, own)| Some((e, own.casing()?, false, false)));
+        for ((b, band, cuff, pair), casing) in cut.chain(casings.map(|own| (own, true))) {
             let count = small(band.piece.parts.len());
             for part in 0..count {
                 if self.used_parts == self.parts.len() {
@@ -628,7 +683,7 @@ impl BandSet {
                 }
                 let cut = &mut self.parts[self.used_parts];
                 (cut.band, cut.part, cut.parts) = (b, part, count);
-                (cut.cuff, cut.pair) = (cuff, pair);
+                (cut.cuff, cut.pair, cut.casing) = (cuff, pair, casing);
                 cut.make(&band.piece, band.margins_mm[1], &mut work.notches);
                 self.used_parts += 1;
             }
@@ -641,6 +696,8 @@ impl BandSet {
             let (part, parts, pair) = (cut.part, cut.parts, cut.pair);
             let piece = if cut.cuff {
                 DerivedPiece::Cuff { part, parts, pair }
+            } else if cut.casing {
+                DerivedPiece::Casing { part, parts }
             } else {
                 DerivedPiece::Band { part, parts }
             };
@@ -648,12 +705,15 @@ impl BandSet {
         }
     }
 
-    /// Fills `joints`: the joints inside an edge of the garment, once each. One at a corner has
+    /// Adds to `joints` the joints inside an edge of the garment, once each. One at a corner has
     /// the corner to match.
-    fn find_joints(&mut self, pieces: &[RingPiece<'_>]) {
+    pub(super) fn find_joints(&mut self, pieces: &[RingPiece<'_>]) {
         let bands = self.bands[..self.used].iter();
         let cuffs = self.cuffs[..self.used_cuffs].iter().map(|c| &c.band);
-        let notches = bands.chain(cuffs).flat_map(|b| &b.piece.notches);
+        let elastics = self.elastics[..self.used_elastics].iter();
+        let casings = elastics.filter_map(GarmentElastic::casing);
+        let notches = bands.chain(cuffs).chain(casings);
+        let notches = notches.flat_map(|b| &b.piece.notches);
         for notch in notches.filter(|n| n.mark == BandMark::Joint) {
             // The two origins of a joint inside an edge are one point.
             let origin = notch.origins[0];
@@ -789,18 +849,28 @@ impl BandWork {
 
     /// Whether a slit of `slits` that holds starts from the border `ring`.
     pub(super) fn slit_on(&self, slits: &ClosureSet, ring: usize) -> bool {
-        let through = |piece: u32, corner: u32| {
+        self.slits_on(slits, ring).next().is_some()
+    }
+
+    /// The lines of the slits of `slits` that hold and start from the border `ring`, some more than once.
+    pub(super) fn slits_on<'a>(
+        &'a self,
+        slits: &'a ClosureSet,
+        ring: usize,
+    ) -> impl Iterator<Item = CurveId> + 'a {
+        let through = move |piece: u32, corner: u32| {
             let (piece, corner) = (piece as usize, corner as usize);
             // A seam the garment has twice opens on the traced side only.
             self.rings.through(piece, corner, Place::default())
         };
-        let mut open = slits.edges.iter().filter(|e| e.open_mm.is_some());
-        open.any(|e| {
+        let open = slits.edges.iter().filter(|e| e.open_mm.is_some());
+        let on = open.filter(move |e| {
             let [first, last] = e.chain_mm.map(|mm| mm.abs() < SAME_MM);
             // Past the last corner there is the first: a slit that holds starts on a border.
             let at_last = || through(e.piece, e.edge + 1).or_else(|| through(e.piece, 0));
             (first && through(e.piece, e.edge) == Some(ring)) || (last && at_last() == Some(ring))
-        })
+        });
+        on.filter_map(|e| Some(slits.closures.get(e.closure as usize)?.curve))
     }
 
     fn band_on(
@@ -1341,7 +1411,8 @@ pub(crate) fn print_bands(set: &BandSet) -> PrintBands {
             continue;
         }
         let opens = band.opens();
-        let parts = set.parts().iter().filter(|p| !p.cuff && p.band == b);
+        let parts = set.parts().iter();
+        let parts = parts.filter(|p| !p.cuff && !p.casing && p.band == b);
         out.bands.push(print_band(band, opens, parts));
     }
     for (c, cuff) in (0..).zip(set.cuffs()) {
@@ -1374,6 +1445,40 @@ pub(crate) fn print_bands(set: &BandSet) -> PrintBands {
                 }),
             }),
             ..print_band(&cuff.band, opens, parts)
+        });
+    }
+    for (e, elastic) in (0..).zip(set.elastics()) {
+        if let Some(why) = elastic.problem {
+            out.refused_elastics.push(match why {
+                ElasticProblem::NotHere => ElasticRefusal::NotHere,
+                ElasticProblem::Taken => ElasticRefusal::Taken,
+                ElasticProblem::Opening => ElasticRefusal::Opening,
+                ElasticProblem::NoRoom => ElasticRefusal::NoRoom,
+                ElasticProblem::Length => ElasticRefusal::Length,
+            });
+            continue;
+        }
+        let casing = elastic.casing();
+        out.elastics.push(ElasticNote {
+            id: casing.map_or(elastic.band.curve.0, |c| c.curve.0 | CASING_ID),
+            place: match elastic.at {
+                ElasticAt::Waist => ElasticPlace::Waist,
+                ElasticAt::Sleeve => ElasticPlace::Sleeve,
+                ElasticAt::Leg => ElasticPlace::Leg,
+            },
+            width_mm: elastic.width_mm,
+            cut_mm: elastic.cut_mm(),
+            stretch_mm: elastic.need_mm,
+            pair: elastic.pair(),
+            edges: elastic.band.sewn_edges().collect(),
+        });
+        let Some(casing) = casing else {
+            continue;
+        };
+        let parts = set.parts().iter().filter(|p| p.casing && p.band == e);
+        out.bands.push(Band {
+            id: casing.curve.0 | CASING_ID,
+            ..print_band(casing, None, parts)
         });
     }
     out

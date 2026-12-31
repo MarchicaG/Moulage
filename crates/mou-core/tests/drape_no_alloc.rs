@@ -6,11 +6,11 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use mou_core::scene::{DrapeInput, DrapeScene, DrapeStatus};
 use mou_core::{Command, CurveId, Engine, FlounceSpec, GestureId, Mode};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const ABITO: &str = include_str!("../../../tests/golden/abito/project.json");
 
@@ -18,7 +18,10 @@ fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(the_garment_allocates_nothing_once_it_has_grown);
+}
+
 fn the_garment_allocates_nothing_once_it_has_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let mut engine = Engine::new();

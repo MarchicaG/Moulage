@@ -8,6 +8,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -17,9 +19,6 @@ use mou_core::{Command, Engine, Mode, PatternEdgeKind, UiUpdate};
 use mou_pattern::hem::copy_piece;
 use mou_pattern::outline::{CentreKind, PatternPiece};
 use mou_pattern::spread::{Rigid, SpreadError, SpreadWorkspace, spread, spread_edges};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -47,7 +46,11 @@ fn open(
 ) -> (u32, u32) {
     let (mut slits, mut refused) = (0, 0);
     for (piece, centre, legs, lines) in parts {
-        let rigid = Rigid { centre, legs };
+        let rigid = Rigid {
+            centre,
+            legs,
+            rise: &[],
+        };
         for &curve in lines {
             copy_piece(piece, opened);
             spread_edges(piece, curve, rigid, flags);
@@ -65,7 +68,10 @@ fn open(
     (slits, refused)
 }
 
-#[test]
+fn main() {
+    alone::run(an_opening_does_not_allocate_once_the_buffers_have_grown);
+}
+
 fn an_opening_does_not_allocate_once_the_buffers_have_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

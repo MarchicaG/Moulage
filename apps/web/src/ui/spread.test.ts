@@ -34,7 +34,7 @@ describe('the words of an opening', () => {
   });
   it('says what an opening that does not fit was asked', () => {
     expect(askedText({ type: 'ratio', ratio: 4.2 })).toBe('×4,2 · non entra');
-    expect(askedText({ type: 'fan', deg: 90 })).toBe('ventaglio 90° · non entra');
+    expect(askedText({ type: 'fan', deg: 90 })).toBe('a ventaglio di 90° · non entra');
   });
   it('says "arricciare" from ratio 1.1 and "molleggiare" under it', () => {
     expect(gatherText({ fromMm: 420, toMm: 280, ease: false })).toBe('arricciare da 420 a 280 mm');
@@ -54,7 +54,7 @@ describe('the readout of an edge that is opened', () => {
     expect(text()).not.toContain('aperto');
     setSpread(client, 0, 1, 2);
     // 265 mm of hem became 530: +265 mm, and ×2 is a fan of 90 degrees of the piece in the fake, four pieces of fabric: a whole wheel.
-    expect(text()).toBe('Orlo · 530 mm · margine 30 mm · aperto ×2,0 · +265 mm · ventaglio 90° · ruota intera');
+    expect(text()).toBe('Orlo · 53 cm · margine 3 cm · si apre di 26,5 cm (×2,0) · a ventaglio di 90° · ruota intera');
     setSpread(client, 0, 1, null);
     expect(text()).not.toContain('aperto');
   });
@@ -63,7 +63,7 @@ describe('the readout of an edge that is opened', () => {
     const pieces = () => client.getState()!.pattern.pieces;
     expect(dragText(pieces(), { kind: 'spread', piece: 0, curve: 1 })).toBe('');
     setSpread(client, 0, 1, 2);
-    expect(dragText(pieces(), { kind: 'spread', piece: 0, curve: 1 })).toBe('aperto ×2,0 · +265 mm · ventaglio 90° · ruota intera');
+    expect(dragText(pieces(), { kind: 'spread', piece: 0, curve: 1 })).toBe('si apre di 26,5 cm (×2,0) · a ventaglio di 90° · ruota intera');
   });
   it('writes the gathering on a seam and on a free edge with "Arriccia"', () => {
     const client = open();
@@ -74,7 +74,7 @@ describe('the readout of an edge that is opened', () => {
     expect(waist.gather).toEqual({ fromMm: waist.lenMm, toMm: waist.lenMm / 1.5, ease: false });
     const pattern = client.getState()!.pattern;
     const text = edgeReadout(pattern, buildPiecePaths(pattern, client.getPatternGeometry()), { type: 'edge', piece: 0, curve: 0 });
-    expect(text).toMatch(/aperto ×1,5 · \+\d+ mm · arricciare da \d+ a \d+ mm$/);
+    expect(text).toMatch(/si apre di [\d,]+ cm \(×1,5\) · si arriccia da [\d,]+ a [\d,]+ cm$/);
   });
 });
 
@@ -210,9 +210,9 @@ describe('a refused opening', () => {
     const pattern = c.getState()!.pattern;
     expect(spreadRefusedOn(pattern.pieces, 1)).toBe(true);
     expect(spreadRefusedOn(pattern.pieces, 0)).toBe(false);
-    expect(dragText(pattern.pieces, { kind: 'spread', piece: 0, curve: 1 })).toBe('ventaglio 360° · non entra');
+    expect(dragText(pattern.pieces, { kind: 'spread', piece: 0, curve: 1 })).toBe('a ventaglio di 360° · non entra');
     const text = edgeReadout(pattern, buildPiecePaths(pattern, c.getPatternGeometry()), { type: 'edge', piece: 0, curve: 1 });
-    expect(text).toMatch(/ · ventaglio 360° · non entra$/);
+    expect(text).toMatch(/ · a ventaglio di 360° · non entra$/);
   });
   it('names another piece when it is the one that blocks', () => {
     const c = open();

@@ -76,7 +76,7 @@ describe('tight and loose', () => {
     const p = { ...front, issue: 'snug' as const, tightPct: 8.6, loosePct: 2 };
     expect(statusLine([p], names, null)).toEqual({ text: 'Davanti: Qui il tessuto tira un poco (9%): va bene per un capo aderente. Per più comodità aggiungi una pince o dell\'agio.', tone: 'info' });
     expect(statusLine([p], names, { type: 'piece', id: 0 })?.text).not.toContain('tira del');
-    expect(statusLine([{ ...p, tightPct: 9, loosePct: 11 }], names, { type: 'piece', id: 0 })?.text).toContain('(abbonda del 11%)');
+    expect(statusLine([{ ...p, tightPct: 9, loosePct: 11 }], names, { type: 'piece', id: 0 })?.text).toMatch(/agio\. Altrove abbonda del 11%\.$/);
     expect(statusLine([p, { ...back, issue: 'tight' }], names, null)?.tone).toBe('warn');
   });
   it('the table marks a tight piece as an issue and a loose one as a note only', () => {

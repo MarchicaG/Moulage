@@ -3,4 +3,4 @@
 /**
  * What a piece without a region of the body is. A key (D8).
  */
-export type ExtraKind = "waistband" | "facing" | "pocket" | "frontFacing" | "flyFacing" | "flyShield" | "flounce" | "collarStand" | "collar" | "cuff";
+export type ExtraKind = "waistband" | "facing" | "pocket" | "frontFacing" | "flyFacing" | "flyShield" | "flounce" | "collarStand" | "collar" | "casing" | "cuff";

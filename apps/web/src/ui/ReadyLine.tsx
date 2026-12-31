@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { useClient, useCoreSlice } from '../core/react';
 import { buttonsLine, entryLine } from './entryLogic';
-import { offPattern, remedyLoss } from './lossLogic';
+import { elasticRemedy, type ElasticRemedy } from './elasticLogic';
+import { elasticRemedyLoss, offPattern, remedyLoss } from './lossLogic';
 import { useGuideStep } from './Guide';
 import { clientGestureLocked, useGestureLocked } from './gestureLock';
 import { selectEdge } from './printLogic';
 import { SewCentre } from './SewCentre';
 import { strings } from '../strings';
+import { wearNow } from './wornLogic';
 import { foldPlace, letterOf, sentence } from './patternLogic';
 import { pieceLabel } from './piecesLogic';
 import { fabricLine, readyState, backLapLabels, sewingList, type ReadyTarget } from './readyLogic';
@@ -44,10 +46,13 @@ export function ReadyLine({ printSlot }: { printSlot?: (el: HTMLElement | null) 
   const interaction = useCoreSlice('interaction');
   const beside = buttonsLine(pattern?.spareOpenings, interaction?.buttons);
   const loss = entry?.action == null ? null : remedyLoss(interaction?.losses?.remedy);
+  // A waist too tight can stretch instead of opening.
+  const elastic = entry === null ? null : elasticRemedy(pattern, interaction?.selection ?? null);
+  const elasticLoss = elastic === null ? null : elasticRemedyLoss(interaction?.losses?.elastic);
   const off = offPattern(pattern);
   const locked = useGestureLocked();
   const row = useRef<HTMLDivElement>(null);
-  const steps = sewingList(pattern?.sewing ?? [], pattern?.closures, pattern?.slits, pattern?.slitEdges, backLapLabels(pattern), pattern?.closureEdges, pattern?.flounces?.[0]);
+  const steps = sewingList(pattern?.sewing ?? [], pattern?.closures, pattern?.slits, pattern?.slitEdges, backLapLabels(pattern), pattern?.closureEdges, pattern?.flounces?.[0], pattern?.elastics);
 
   const go = (target: ReadyTarget | null) => {
     if (target === null || clientGestureLocked(client)) return;
@@ -60,6 +65,18 @@ export function ReadyLine({ printSlot }: { printSlot?: (el: HTMLElement | null) 
     // The button goes away with the zip: the focus passes to what is beside it.
     row.current?.querySelector<HTMLElement>('[data-testid="ready-sewing-toggle"]')?.focus();
     client.dispatch({ type: 'setZip', curve, on: true, gesture: client.beginGesture() });
+  };
+
+  const putElastic = ({ piece, curve, mm, ask }: ElasticRemedy) => {
+    if (clientGestureLocked(client)) return;
+    row.current?.querySelector<HTMLElement>('[data-testid="ready-sewing-toggle"]')?.focus();
+    // Its border is selected with it: there is its width, and what it takes away.
+    selectEdge(client, piece, curve);
+    if (ask) return;
+    const gesture = client.beginGesture();
+    client.dispatch({ type: 'setElastic', curve, mm, gesture });
+    client.dispatch({ type: 'endGesture', gesture });
+    wearNow(client);
   };
 
   return (
@@ -83,10 +100,16 @@ export function ReadyLine({ printSlot }: { printSlot?: (el: HTMLElement | null) 
             <p data-testid="ready-entry-text">
               {stuck?.rest ?? entry.text}
               {loss !== null && ` ${loss}`}
+              {elasticLoss !== null && ` ${elasticLoss}`}
             </p>
             {entry.action !== null && (
               <button data-testid="ready-zip" title={entry.action.title} disabled={locked} onClick={() => putZip(entry.action!.curve)}>
                 {entry.action.text}
+              </button>
+            )}
+            {elastic !== null && (
+              <button data-testid="ready-elastic" disabled={locked} onClick={() => putElastic(elastic)}>
+                {entry.action === null ? strings.elastic.remedy : strings.elastic.remedyOr}
               </button>
             )}
           </div>

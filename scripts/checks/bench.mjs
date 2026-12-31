@@ -60,7 +60,7 @@ const ID_TARGETS = {
 };
 
 // Budgets whose numbers come from the headless runner, not from criterion (step 3e).
-const HEADLESS_IDS = new Set(['real/drape_rest_abito_44']);
+const HEADLESS_IDS = new Set(['real/drape_rest_abito_44', 'real/drape_rest_gonna_elastico_44']);
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
@@ -284,10 +284,15 @@ export default function bench(ctx) {
   }
 
   // 3e bis. The dress with a flounce in its side seams and the wheel skirt with one on its hem (M8), the
-  // garment that a flounce makes the most folds of: the 95th percentile of `sim.solve`, as above.
-  for (const [name, flags] of [['gpu/sim_abito_volant_fall', []], ['gpu/sim_gonna_ruota_volant_fall', ['--skirt']]]) {
+  // garment that a flounce makes the most folds of: the 95th percentile of `sim.solve`, as above. Then
+  // the skirt pulled on by an elastic (M11), also from "Addosso" to its rest.
+  for (const [name, flags, rest] of [
+    ['gpu/sim_abito_volant_fall', ['--flounce']],
+    ['gpu/sim_gonna_ruota_volant_fall', ['--flounce', '--skirt']],
+    ['gpu/sim_gonna_elastico_fall', ['--elastic'], 'real/drape_rest_gonna_elastico_44'],
+  ]) {
     fs.rmSync(gpuFlounceFallFile, { force: true });
-    const flounced = logged('bench', run('cargo', ['run', '-p', 'mou-core', '--release', '--example', 'headless', '--', '--until-still', '--flounce', ...flags, '--out', gpuFlounceFallFile]));
+    const flounced = logged('bench', run('cargo', ['run', '-p', 'mou-core', '--release', '--example', 'headless', '--', '--until-still', ...flags, '--out', gpuFlounceFallFile]));
     if (flounced.ok && fs.existsSync(gpuFlounceFallFile)) {
       const f = readJson(gpuFlounceFallFile);
       const solve = f.fall?.solveMs;
@@ -299,10 +304,15 @@ export default function bench(ctx) {
         over(`${name}(p95, ${f.fall.substeps}x${f.fall.linkPasses})`, solve.p95, budgets[name], ms);
         notes.push(`${name} median ${ms(solve.median)}, max ${ms(solve.max)}, rest after ${f.fall.simulatedS} s simulated`);
       }
+      if (rest && typeof f.fall?.simulatedRestMs === 'number') {
+        over(`${rest}(simulated time, speed ${f.fall.speed})`, f.fall.simulatedRestMs, budgets[rest], ms);
+      } else if (rest) {
+        ctx.fail(`headless --until-still gave no simulatedRestMs: ${rest} not checked`);
+      }
     } else if (ctx.opts.strict) {
-      ctx.fail(`headless --until-still --flounce ${flags.join(' ')} failed (GPU timings required under --strict)\n${tail(flounced.out)}`);
+      ctx.fail(`headless --until-still ${flags.join(' ')} failed (GPU timings required under --strict)\n${tail(flounced.out)}`);
     } else {
-      ctx.warn(`GPU timings of the fall with a flounce unavailable (${name}): headless failed (no adapter?)`);
+      ctx.warn(`GPU timings of the fall unavailable (${name}): headless failed (no adapter?)`);
     }
   }
 

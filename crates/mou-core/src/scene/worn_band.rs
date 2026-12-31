@@ -25,6 +25,11 @@
 //! half on the right of the wearer, as for the garment: the right end of the band at the centre
 //! front, the left one at the centre back.
 //!
+//! # Casings
+//!
+//! The casing of an elastic (M11) is a waistband that does not open. It is longer on paper than the
+//! border it stands on, which the elastic holds: the renderer reads both, and draws the gathers.
+//!
 //! # Cuffs
 //!
 //! A cuff (M10) is the same strip at the end of a sleeve, but it goes on along the axis of its ring
@@ -186,7 +191,7 @@ impl<'a> BandedPiece<'a> {
 }
 
 impl WornBands {
-    /// Writes the bands and the cuffs of `set` that hold, on the garment made of the pieces
+    /// Writes the bands, the cuffs and the casings of `set` that hold, on the garment made of the pieces
     /// `piece(k)`.
     pub fn write<'a>(&mut self, set: &BandSet, piece: impl Fn(usize) -> Option<BandedPiece<'a>>) {
         self.columns.clear();
@@ -197,6 +202,7 @@ impl WornBands {
             let twin = c.pair().then_some((&c.band, Worn::TwinCuff));
             std::iter::once((&c.band, Worn::Cuff)).chain(twin)
         });
+        let bands = bands.chain(set.casings());
         for (band, worn) in bands.map(|b| (b, Worn::Waist)).chain(cuffs) {
             let from = self.columns.len();
             if let Some(head) = self.lay(band, worn, &piece) {
@@ -213,7 +219,8 @@ impl WornBands {
         let mut changed = false;
         for (head, curve) in self.heads.iter_mut().zip(&self.curves) {
             let cuff = head.up == 0.0;
-            let bands = set.bands().iter().filter(|_| !cuff);
+            // A line may have a waistband too, which finds the border taken.
+            let bands = set.casings().chain(set.bands()).filter(|_| !cuff);
             let cuffs = set.cuffs().iter().map(|c| &c.band).filter(|_| cuff);
             let Some(band) = bands.chain(cuffs).find(|b| b.curve == *curve) else {
                 continue;

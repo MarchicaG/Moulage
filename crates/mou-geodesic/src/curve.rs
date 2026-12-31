@@ -65,6 +65,23 @@
 //! farther than that, and the limit keeps the query cheap and the result
 //! between the two.
 //!
+//! The closest point is also a bad answer where two places of the surface are
+//! as good as closest: near the medial axis of the surface the projection
+//! jumps from one to the other (Blum, "A transformation for extracting new
+//! descriptors of shape", 1967). The middle of a long span is 30 mm and more
+//! inside the body, and under the arm, where the side flares out to it, the
+//! two places are one above the line and one below: the rim of a bodice
+//! traced level ran 2 mm under its nodes at size 50 and 20 mm under them at
+//! 52, with the nodes at the same heights. A rim with such a dip is longer on paper than the
+//! taut line round the body, and the bodice slid down by 28 to 61 mm. So,
+//! where the closest point is more than [`ASIDE_MM`] off to a side of the
+//! line, the point *straight out* is looked for too: along the reference
+//! normal `r` made square to the chord, inwards or outwards, whichever is
+//! nearer. It is taken instead if it is as near as the closest, to within
+//! [`AS_NEAR`]. Where it is farther than that the surface itself leans to
+//! one side, and the closest point stands: a neckline across the shoulder
+//! blade is where it was.
+//!
 //! A new point is accepted only *between* the two it is added between: seen
 //! from it they are on opposite sides (an angle of at least 90°), and
 //! neither is closer than a fraction of the step. Where the spline in space
@@ -200,6 +217,7 @@
 //! therefore share a path point, bit for bit.
 
 use glam::{DVec3, Vec3A};
+use mou_math::Ray;
 use mou_mesh::{Bvh, PathPoint, SurfacePath, SurfacePoint, Topology, VertexId};
 
 use crate::fair::{FAIR_DONE_MM, FAIR_GAIN, FAIR_HALVINGS, FAIR_ROUNDS, FAIR_STITCHES, Fairing};
@@ -249,6 +267,19 @@ const MIN_NODE_GAP_MM: f64 = 1e-3;
 /// new point which side the surface faces: the length of the mean is the
 /// cosine of half the angle between the two, and 0.25 is 151° apart.
 const MIN_REFERENCE_NORMAL: f32 = 0.25;
+
+/// How far off to a side of the line, mm, the closest point of the surface may be
+/// before the one straight out is looked for (module docs, "Reprojection").
+/// On the reference garments of `tests/golden/` at the nine sizes only the
+/// long spans of the necklines of `abito-monospalla` are over 3 mm; where the
+/// line jumped under the arm it was 5 to 13.
+const ASIDE_MM: f64 = 5.0;
+
+/// The point straight out is as near as the closest if its distance is at most
+/// this many times that of the closest. Measured where the line jumped under
+/// the arm: 1.03 to 1.06; on the necklines of `abito-monospalla`, over
+/// [`ASIDE_MM`], 1.064 to 1.74: those lines keep every bit.
+const AS_NEAR: f64 = 1.06;
 
 /// Added to the reach of the reprojection, mm: positions are rounded to
 /// `f32`, and a point right next to its parent must still find the parent's
@@ -908,7 +939,9 @@ impl CurveEvaluator {
             let Some(hit) = hit else {
                 continue;
             };
-            let at = hit.position.as_dvec3();
+            let closest = (hit.point, hit.position.as_dvec3());
+            let (point, at) =
+                straight_out(body, [a.at, b.at], target, closest.1, reference).unwrap_or(closest);
             // Between the two: seen from the new point they are on opposite
             // sides (an angle of 90° or more, which is the ball that has
             // them as poles), so that going from one to the other through
@@ -919,9 +952,9 @@ impl CurveEvaluator {
                 && at.distance(b.at) >= MIN_STEP_MM;
             if between {
                 return Some(Sample {
-                    point: hit.point,
+                    point,
                     at,
-                    normal: normal_at(body, hit.point),
+                    normal: normal_at(body, point),
                     node: NO_NODE,
                     open: true,
                     span: a.span,
@@ -1278,6 +1311,42 @@ fn turns_back(topo: &Topology, pos: &[Vec3A], path: &[PathPoint], piece: &[PathP
     let (arriving, leaving) = (at - before, after - at);
     // Not normalized: the product of the lengths is on the other side.
     arriving.dot(leaving) < MAX_TURN_COS * arriving.length() * leaving.length()
+}
+
+/// The point of the surface straight out of `target`, square to the chord between
+/// `ends` on the side of `reference`, if `closest`, the closest point, is off to a side of
+/// the line and this one is as near (module docs, "Reprojection"). `None` leaves the
+/// closest. Allocates nothing.
+fn straight_out(
+    body: &BodySurface<'_>,
+    ends: [DVec3; 2],
+    target: DVec3,
+    closest: DVec3,
+    reference: Vec3A,
+) -> Option<(SurfacePoint, DVec3)> {
+    let along = (ends[1] - ends[0]).try_normalize()?;
+    let normal = reference.as_dvec3();
+    let out = (normal - along * normal.dot(along)).try_normalize()?;
+    let aside = (closest - target).dot(along.cross(out)).abs();
+    if aside.is_nan() || aside <= ASIDE_MM {
+        return None;
+    }
+    // Not farther than the ends either, as the closest point.
+    let nearer_end = target.distance(ends[0]).min(target.distance(ends[1]));
+    #[allow(clippy::cast_possible_truncation)]
+    let reach = (AS_NEAR * closest.distance(target)).min(nearer_end) as f32;
+    let (topo, pos) = (body.topo, body.pos);
+    [out, -out]
+        .into_iter()
+        .filter_map(|dir| {
+            let ray = Ray::new(target.as_vec3a(), dir.as_vec3a());
+            let hit = body.bvh.raycast(topo, pos, &ray, reach)?;
+            let [p, q, r] = topo.face_positions(hit.point.face, pos)?;
+            let agrees = (q - p).cross(r - p).dot(reference) > 0.0;
+            agrees.then_some(hit)
+        })
+        .min_by(|one, other| one.t.total_cmp(&other.t))
+        .map(|hit| (hit.point, hit.point.position(topo, pos).as_dvec3()))
 }
 
 /// Unit normal of the body at `point`: the vertex normals interpolated with

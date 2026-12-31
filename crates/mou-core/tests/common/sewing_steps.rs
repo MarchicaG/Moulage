@@ -90,6 +90,18 @@ fn left_open(step: &str, letter: &str) -> bool {
     })
 }
 
+/// The centre, for a line: whatever lines the seams of the pieces with their copies are along.
+const CENTRE: u32 = u32::MAX;
+
+/// The line of seam `s`.
+fn line(seam: &Seam) -> u32 {
+    if seam.sides[1].twin {
+        CENTRE
+    } else {
+        seam.curve
+    }
+}
+
 /// The line that seam `s` ends on at each of its ends: the one both its pieces go on along, past the
 /// corner. `None` at an end where they do not go on along the same one.
 fn ends_on(table: &SeamTable, s: usize, edges: &dyn Fn(u32) -> u32) -> [Option<u32>; 2] {
@@ -100,18 +112,24 @@ fn ends_on(table: &SeamTable, s: usize, edges: &dyn Fn(u32) -> u32) -> [Option<u
         assert!(side.edge < count, "edge {} of {count}", side.edge);
         // The end of the seam, not that of the side.
         let forward = (end == 1) != side.reversed;
-        let next = if forward {
-            (side.edge + 1) % count
-        } else {
-            (side.edge + count - 1) % count
-        };
-        let next = table.seam_of(side.piece as usize, next as usize)?;
-        let next = &table.seams[next as usize];
-        (next.kind == SeamKind::Join).then_some(next.curve)
+        // A dart is sewn before any seam: the next edge is the one past it.
+        let mut next = side.edge;
+        for _ in 0..count {
+            next = if forward {
+                (next + 1) % count
+            } else {
+                (next + count - 1) % count
+            };
+            let seam = &table.seams[table.seam_of(side.piece as usize, next as usize)? as usize];
+            if seam.kind == SeamKind::Join {
+                return Some(line(seam));
+            }
+        }
+        None
     };
     [0, 1].map(|end| {
         let [a, b] = [0, 1].map(|k| beyond(k, end));
-        a.filter(|a| Some(*a) == b && *a != seam.curve)
+        a.filter(|a| Some(*a) == b && *a != line(seam))
     })
 }
 
@@ -166,7 +184,7 @@ pub fn faults(table: &SeamTable, edges: &dyn Fn(u32) -> u32, at: &[Option<usize>
                 here.push(s);
             }
             if let Some(on) = on {
-                let of = ending.entry((point, seam.curve, on)).or_default();
+                let of = ending.entry((point, line(seam), on)).or_default();
                 if !of.contains(&s) {
                     of.push(s);
                 }
@@ -179,7 +197,7 @@ pub fn faults(table: &SeamTable, edges: &dyn Fn(u32) -> u32, at: &[Option<usize>
         of
     };
     let mut out = Vec::new();
-    for (&(point, line, on), own) in &ending {
+    for (&(point, own_line, on), own) in &ending {
         let here = &meet[&point];
         if let [a, b] = here[..]
             && pieces(a) == pieces(b)
@@ -187,17 +205,19 @@ pub fn faults(table: &SeamTable, edges: &dyn Fn(u32) -> u32, at: &[Option<usize>
             continue;
         }
         let across = here.iter().copied();
-        let across: Vec<usize> = across.filter(|&s| table.seams[s].curve == on).collect();
+        let across: Vec<usize> = across.filter(|&s| line(&table.seams[s]) == on).collect();
         let steps = |of: &[usize]| -> Vec<(usize, usize)> {
             of.iter().filter_map(|&s| Some((at[s]?, s))).collect()
         };
+        let goes_on = own.len() > 1;
         let (own, across) = (steps(own), steps(&across));
         let (Some(last), Some(first)) = (own.iter().max(), across.iter().min()) else {
             continue;
         };
         let whole_before = last.0 < first.0;
-        // Where they cross, the other one may be whole first.
-        let crossed = ending.contains_key(&(point, on, line));
+        // Where they cross, the other one may be whole first: it ends on this line too, or this one goes on
+        // past the point, as the centre between two pieces that the other line joins to a third.
+        let crossed = ending.contains_key(&(point, on, own_line)) || goes_on;
         let whole_after = own.iter().map(|o| o.0).min() > across.iter().map(|a| a.0).max();
         let wrong = format!("{} after {}", name(last.1), name(first.1));
         if !(whole_before || crossed && whole_after || out.contains(&wrong)) {

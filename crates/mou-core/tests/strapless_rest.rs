@@ -28,10 +28,12 @@ use rest_trial::{Trial, trial_with};
 const SEAM_TOL_MM: f64 = 1.0;
 const ONE_SHOULDER: &str = include_str!("../../../tests/golden/abito-monospalla/project.json");
 
-/// How far over the bust line the upper rim is, mm, and one where the largest sizes slide by
-/// themselves.
+/// How far over the bust line the upper rim is, mm, and two high ones.
 const RIM_MM: f32 = 25.0;
-const HIGH_RIM_MM: f32 = 45.0;
+const HIGH_RIMS_MM: [f32; 2] = [45.0, 55.0];
+/// How far under its lowest node a rim may run on the body, mm. Measured with the spline straight
+/// out under the arm (`mou-geodesic`, `ASIDE_MM`): 10.3 at most.
+const DIP_MM: f32 = 13.0;
 /// How far under the underarm it is at the side and behind, at least, mm.
 const UNDER_ARM_MM: f32 = 25.0;
 /// The lines down: the centres, two princess lines and the side, degrees from the front.
@@ -268,10 +270,9 @@ fn the_ease_is_at_the_waist_and_the_hips() {
     );
 }
 
-/// Without ease it holds. A high rim does not at the largest sizes: over the fullest of the bust
-/// the paper is longer than the body lower down, whatever the ease.
+/// Without ease it holds.
 #[test]
-fn without_ease_it_holds_unless_the_rim_is_high() {
+fn without_ease_it_holds() {
     let mut failures = Vec::new();
     for size in [38, 44, 54] {
         let json = strapless(Kind::Bodice, RIM_MM);
@@ -281,25 +282,87 @@ fn without_ease_it_holds_unless_the_rim_is_high() {
         failures.extend(t.failures);
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    let json = strapless(Kind::Bodice, HIGH_RIM_MM);
-    let high = rests("alto", &json, 0.0, 54, FabricPreset::Tela).expect("a GPU");
-    // Measured: 31.8 mm.
-    assert!(
-        (-45.0..-15.0).contains(&high.rims[0][0]),
-        "{:?}",
-        high.rims[0]
-    );
 }
 
-/// The dress on one shoulder hangs from it: its rim goes down by a few times its ease and stays.
-/// Measured at the nine sizes: 2.5 to 4.2 mm with none, 14.6 to 16.0 with the 5 mm of its file, 26
-/// to 27 with 10, 45 to 47 with 20.
+/// A high rim holds too, at the largest sizes, with and without ease. It went down there by 28 to
+/// 61 mm: under the arm its line dipped (see [`a_high_rim_is_level_under_the_arm`]), so the rim
+/// was longer than the taut line round the body, and a rim with some 8 mm to spare slides (D191).
 #[test]
-fn the_dress_on_one_shoulder_goes_down_with_its_ease() {
-    let Some(t) = rests("monospalla", ONE_SHOULDER, 5.0, 44, FabricPreset::Tela) else {
-        return;
-    };
-    for moved in t.rims[0] {
-        assert!((-20.0..-10.0).contains(&moved), "{:?}", t.rims[0]);
+fn a_high_rim_holds_at_the_largest_sizes() {
+    let mut failures = Vec::new();
+    for rim in HIGH_RIMS_MM {
+        let json = strapless(Kind::Bodice, rim);
+        for (size, ease) in [(50, 0.0), (52, 0.0), (52, 10.0), (54, 0.0), (54, 10.0)] {
+            let name = format!("rim {rim}");
+            let Some(t) = rests(&name, &json, ease, size, FabricPreset::Tela) else {
+                return;
+            };
+            failures.extend(t.failures);
+            let [rest, pulled] = t.rims[0];
+            if rest.abs().max(pulled.abs()) > 3.0 {
+                failures.push(format!(
+                    "{name} {size} ease {ease}: {rest:+.1} {pulled:+.1} mm"
+                ));
+            }
+        }
     }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Between its nodes at the side and behind, all at one height, the line of the rim stays near
+/// that height at every size. With the closest point alone it was 20 mm lower at 52 and 54 and 2
+/// at 50.
+#[test]
+fn a_high_rim_is_level_under_the_arm() {
+    let mut failures = Vec::new();
+    for rim in [RIM_MM, 35.0, HIGH_RIMS_MM[0], HIGH_RIMS_MM[1]] {
+        let json = strapless(Kind::Bodice, rim);
+        for size in (38..=54).step_by(2) {
+            let mut engine = Engine::new();
+            engine.submit(Command::LoadDocument { json: json.clone() });
+            engine.submit(Command::ApplySize {
+                size,
+                gesture: GestureId(1),
+            });
+            engine.settle();
+            let (scene, drawn) = (engine.scene(), &engine.document().lines);
+            let line = scene.curves.get(CurveId(0)).expect("the rim").polyline();
+            let low = line.points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let nodes = drawn.curve(CurveId(0)).expect("the rim").nodes;
+            let node = nodes
+                .iter()
+                .map(|&id| {
+                    let at = drawn.node_anchors()[drawn.node_index(id).expect("a node")];
+                    position(&engine, at).y
+                })
+                .fold(f32::MAX, f32::min);
+            println!(
+                "rim {rim} size {size}: {:.1} mm under its nodes",
+                node - low
+            );
+            if node - low > DIP_MM {
+                failures.push(format!("rim {rim} size {size}: {:.1} mm", node - low));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The dress on one shoulder stays up as well. With the whole ease its rim went down by 14.3 to
+/// 15.7 mm with the 5 mm of its file, over the 15 of D84, by 26 to 27 with 10 and 45 to 47 with
+/// 20: the bare side of the rim was longer than the body and all of it sank round the strap. Held
+/// at the bust (`scene::hang`) it goes down by about as much as without ease.
+#[test]
+fn the_dress_on_one_shoulder_stays_up() {
+    let mut failures = Vec::new();
+    for (size, ease) in [(38, 5.0), (44, 5.0), (44, 20.0), (54, 5.0)] {
+        let Some(t) = rests("monospalla", ONE_SHOULDER, ease, size, FabricPreset::Tela) else {
+            return;
+        };
+        failures.extend(t.failures);
+        if t.rims[0].iter().any(|moved| moved.abs() > 7.0) {
+            failures.push(format!("{size} ease {ease}: {:?} mm", t.rims[0]));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

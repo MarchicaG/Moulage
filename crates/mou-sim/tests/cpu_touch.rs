@@ -19,8 +19,8 @@ mod touch_common;
 use cpu_common::{Diagonals, Sheet, TRIAL_CLOTH, top_speed};
 use glam::{DVec2, DVec3, Vec3};
 use mou_sim::cpu::{
-    CLOTH_THICKNESS_MM, Cloth, Csr, Fabric, GRAVITY_MM_S2, Link, NoCollider, PlaneCollider,
-    Settings, State, StrainScheme, Uniforms, step,
+    CLOTH_THICKNESS_MM, Cloth, Csr, FOLD_GROWTH, Fabric, GRAVITY_MM_S2, Link, NoCollider,
+    PlaneCollider, Settings, State, StrainScheme, Uniforms, step,
 };
 use mou_sim::touch::{
     EDGE_ACROSS, Near, TOUCH_BACK, TOUCH_KEEP, TOUCH_NONE, TOUCH_REACH_MM, TOUCH_REFRESH,
@@ -56,6 +56,25 @@ fn product() -> Settings {
     Settings {
         substeps: SUBSTEPS,
         ..Settings::default()
+    }
+}
+
+/// The settings of the product for a strip that is to lie pressed on itself: the cloth not
+/// whole yet (under [`FOLD_GROWTH`]), so that its fold is not pushed open (`cpu::fold`) and
+/// closes until the contact stops it, the two layers a thickness apart up to the fold itself.
+/// That is the scene the contact is held to here, and the hardest for it. A strip is cut as
+/// it lies, so its rest lengths are the same at any growth, and a flat floor has no crease
+/// for the skin to read the growth for.
+///
+/// With the fold pushed open the strip keeps a loop, and it is another scene: the lever of
+/// the loop presses the two layers together beside it (to 1.25 mm under the contact as
+/// specified, which the product does not run), and the upper half creeps over the lower at
+/// 0.6 mm/s, as that of denim, which never closed, did before (0.2 mm/s). The strip with its
+/// loop is in `cpu_fold`, on the lattice and with the contact of the product.
+fn pressed() -> Settings {
+    Settings {
+        growth: 0.99 * FOLD_GROWTH,
+        ..product()
     }
 }
 
@@ -1261,7 +1280,7 @@ fn a_sheet_on_a_sloping_sheet_holds_under_the_friction_angle_and_slides_above() 
 ///
 /// This is the contact as specified (V1), which the product does not run, in the cloth it
 /// was tuned with ([`TRIAL_CLOTH`]). The strip in Tela, with the contact of the product, is
-/// in `the_scenes_hold_with_the_contact_of_the_gpu`.
+/// in `the_scenes_hold_with_the_contact_of_the_gpu`. The fold pressed shut: [`pressed`].
 #[test]
 fn a_strip_folded_in_a_u_lies_on_itself() {
     /// Radius of the fold at the start, mm.
@@ -1271,7 +1290,7 @@ fn a_strip_folded_in_a_u_lies_on_itself() {
     /// The free end rests at the thickness over the floor half to this, mm.
     const LEVEL_TOL_MM: f32 = 0.1;
     let fabric = TRIAL_CLOTH;
-    let settings = product();
+    let settings = pressed();
     // The free end of the strip: the last column.
     let end_level = |state: &State| -> f32 {
         (0..=4).map(|j| state.pos[j * 25 + 24].y).sum::<f32>() / 5.0 - CLOTH_THICKNESS_MM
@@ -2706,12 +2725,13 @@ fn the_scenes_hold_with_the_contact_of_the_gpu() {
     assert!(speed < 1.0, "still moving at {speed} mm/s");
     assert!((level - TOUCH_THICKNESS_MM).abs() < 0.05, "level {level}");
 
+    // The fold pressed shut ([`pressed`]).
     let mut rig = u_fold(CLOTH_THICKNESS_MM, 6.0, &fabric).with_edges();
     rig.tuning = TouchTuning::GPU;
     let mut state = rig.state();
     let mut least = f32::MAX;
     for n in 1..=360 {
-        rig.step(&mut state, &fabric, &settings, &FLOOR, TOUCH_REFRESH_GPU);
+        rig.step(&mut state, &fabric, &pressed(), &FLOOR, TOUCH_REFRESH_GPU);
         assert!(state.is_finite(), "U: not a number at step {n}");
         least = least.min(rig.free_gap(&state));
         assert_eq!(rig.crossings(&state), 0, "U: crossed at step {n}");

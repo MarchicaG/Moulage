@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::FabricPreset;
-use crate::bands::{validate_band, validate_collar, validate_cuff, validate_facing};
+use crate::bands::{
+    validate_band, validate_collar, validate_cuff, validate_elastic, validate_facing,
+};
 use crate::closures::{Closure, Pocket, Slit, validate_closure, validate_pocket, validate_slit};
 use crate::doc::{self, Document, Measurement};
 use crate::flounces::{FlounceSpec, validate_flounce, validate_line};
@@ -57,6 +59,7 @@ use crate::pieces::{
 /// | `SetFacing { curve, .. }` | `SetFacing { curve, mm: old }` (`None` without one) |
 /// | `SetCollar { curve, .. }` | `SetCollar { curve, mm: old }` (`None` without one) |
 /// | `SetCuff { curve, .. }` | `SetCuff { curve, mm: old }` (`None` without one) |
+/// | `SetElastic { curve, .. }` | `SetElastic { curve, mm: old }` (`None` without one) |
 /// | `SetFlounce { .. }` | `SetFlounce { curve: old, flounce: old }` (`None` without one) |
 /// | `ReplaceDocument { doc }` | `ReplaceDocument { doc: old }` |
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -257,6 +260,14 @@ pub enum Edit {
         curve: CurveId,
         mm: Option<f64>,
     },
+    /// Sets the elastic of the border along a line (M11): `mm` is its width, from 10 to 50; `None`
+    /// (`null`) takes it away. How much the border opens for it is derived, never set. The line, the
+    /// steps and the merge key as for `SetBand`. Sent by the UI it is `malformed`:
+    /// [`Command::SetElastic`](crate::Command::SetElastic) also takes away what it makes needless.
+    SetElastic {
+        curve: CurveId,
+        mm: Option<f64>,
+    },
     /// Makes this the one flounce of the garment (M8), on the line `curve`, or takes away the one
     /// there is (`None`, whatever `curve` is). It checks the values but not that the line exists:
     /// a flounce whose line is gone gives way to a new one, and the undo has to put it back as it
@@ -316,6 +327,7 @@ impl Edit {
             Self::SetFacing { .. } => EditLabel::SetFacing,
             Self::SetCollar { .. } => EditLabel::SetCollar,
             Self::SetCuff { .. } => EditLabel::SetCuff,
+            Self::SetElastic { .. } => EditLabel::SetElastic,
             Self::SetFlounce { .. } => EditLabel::SetFlounce,
             Self::ReplaceDocument { .. } => EditLabel::LoadDocument,
         }
@@ -343,6 +355,7 @@ impl Edit {
             Self::SetFacing { curve, .. } => Some(MergeKey::Facing(curve)),
             Self::SetCollar { curve, .. } => Some(MergeKey::Collar(curve)),
             Self::SetCuff { curve, .. } => Some(MergeKey::Cuff(curve)),
+            Self::SetElastic { curve, .. } => Some(MergeKey::Elastic(curve)),
             Self::SetFlounce { .. } => Some(MergeKey::Flounce),
             Self::AddNode { .. }
             | Self::RemoveNode { .. }
@@ -382,6 +395,7 @@ pub(crate) enum MergeKey {
     Facing(CurveId),
     Collar(CurveId),
     Cuff(CurveId),
+    Elastic(CurveId),
     Flounce,
 }
 
@@ -557,8 +571,12 @@ pub enum EditLabel {
     SetFacing,
     /// The collar of a neckline was put, with the buttons it needs, or taken away.
     SetCollar,
+    /// A neckline went back to a strip cut on the bias: what finished it was taken away.
+    SetBias,
     /// The cuff of a sleeve was set, changed or taken away.
     SetCuff,
+    /// The elastic of a border was set, changed or taken away.
+    SetElastic,
     /// The flounce was set, changed or taken away.
     SetFlounce,
     /// A whole document was opened in place of the current one.
@@ -615,6 +633,7 @@ impl Document {
     /// - `SetFacing`: as `SetBand`, outside `[30, 80]`;
     /// - `SetCollar`: as `SetBand`, outside `[40, 60]`;
     /// - `SetCuff`: as `SetBand`, outside `[30, 100]`;
+    /// - `SetElastic`: as `SetBand`, outside `[10, 50]`;
     /// - `SetFlounce`: `NotFinite` / `OutOfRange` (a value outside its limits, or an id that is no
     ///   line), no effect if unchanged. Never `UnknownId`.
     #[inline]
@@ -683,6 +702,7 @@ impl Document {
             Edit::SetFacing { curve, mm } => (self.set_facing(curve, mm), Dirty::EDGES),
             Edit::SetCollar { curve, mm } => (self.set_collar(curve, mm), Dirty::EDGES),
             Edit::SetCuff { curve, mm } => (self.set_cuff(curve, mm), Dirty::EDGES),
+            Edit::SetElastic { curve, mm } => (self.set_elastic(curve, mm), Dirty::EDGES),
             Edit::SetFlounce { curve, flounce } => (self.set_flounce(curve, flounce), Dirty::EDGES),
             Edit::ReplaceDocument { ref doc } => {
                 if **doc == *self {
@@ -889,6 +909,17 @@ impl Document {
             return Err(EditError::UnknownId);
         }
         Ok(self.edges.set_cuff(curve, mm))
+    }
+
+    /// As [`Document::set_band`].
+    fn set_elastic(&mut self, curve: CurveId, mm: Option<f64>) -> Result<Option<Edit>, EditError> {
+        if let Some(mm) = mm {
+            validate_elastic(mm)?;
+        }
+        if self.lines.curve(curve).is_none() {
+            return Err(EditError::UnknownId);
+        }
+        Ok(self.edges.set_elastic(curve, mm))
     }
 
     /// The value, then the id: see [`Edit::SetFlounce`] for why the line may be gone.

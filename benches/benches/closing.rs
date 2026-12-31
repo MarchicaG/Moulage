@@ -22,6 +22,10 @@
 //! `tests/golden/corpetto-manica-lunga`. `scene/cuff_put` (budget 16 ms, a frame) is the same step with
 //! the end of the gesture, when the end of the sleeve goes along the arm and the sleeve is cut and
 //! flattened again, as when a node is dragged.
+//!
+//! `scene/elastic_put` (M11, budget 1 ms, 0.2 measured): the elastic at the waist of
+//! `tests/golden/gonna-guidata` put and taken off in turn: the pieces opened or closed, their seams, the
+//! casing and the verdict.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use mou_core::{
@@ -256,5 +260,31 @@ fn cuffs(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, closing, facings, pockets, laps, collars, cuffs);
+fn elastic(c: &mut Criterion) {
+    let gesture = GestureId(7);
+    let mut engine = garment("gonna-guidata/project.json");
+    let mut n = 0;
+    c.benchmark_group("scene")
+        .bench_function("elastic_put", |b| {
+            b.iter(|| {
+                n += 1;
+                let (curve, mm) = (WAIST, (n % 2 == 1).then_some(25.0));
+                engine.submit(Command::SetElastic { curve, mm, gesture });
+                engine.submit(Command::EndGesture { gesture });
+                settle(&mut engine);
+            });
+        });
+    // The one of the last iteration, or one more: it is really there, and holds.
+    let (curve, mm) = (WAIST, Some(25.0));
+    engine.submit(Command::SetElastic { curve, mm, gesture });
+    engine.submit(Command::EndGesture { gesture });
+    settle(&mut engine);
+    let elastic = &engine.scene().pattern.view().elastics[0];
+    assert_eq!(elastic.problem, None);
+    assert!(elastic.ratio > 1.3, "{}", elastic.ratio);
+}
+
+criterion_group!(
+    benches, closing, facings, pockets, laps, collars, cuffs, elastic
+);
 criterion_main!(benches);

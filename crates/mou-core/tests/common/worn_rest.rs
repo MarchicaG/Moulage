@@ -1,5 +1,5 @@
 //! What the tests read of a garment at rest on the GPU: the hem as a ring and what it closes
-//! seen from above, and the triangles that cross.
+//! seen from above, the triangles that cross, the widest seam and the cloth that is crushed.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -201,4 +201,83 @@ pub fn crossed(app: &App, pos: &[Vec3]) -> u32 {
     let mut weld = Vec::new();
     weld_classes(garment.vertex_count(), &garment.links, &mut weld);
     crossings(&at, &garment.indices, &weld, &mut CrossWork::new()).pairs
+}
+
+/// The seam pair that is furthest apart, mm, and where it is.
+pub fn widest_seam(app: &App, pos: &[Vec3]) -> (f32, Vec3) {
+    let scene = &app.engine().scene().drape;
+    let garment = scene.garment().expect("worn");
+    let pairs = scene.sewing().pairs;
+    let (gap, a) = garment
+        .links
+        .iter()
+        .zip(&garment.link_source)
+        .filter(|(_, source)| **source < pairs)
+        .map(|(l, _)| (pos[l.a as usize].distance(pos[l.b as usize]), l.a))
+        .fold(
+            (0.0, 0),
+            |worst, seam| if seam.0 > worst.0 { seam } else { worst },
+        );
+    (gap, pos[a as usize])
+}
+
+/// Narrower than this of its width on the paper a triangle counts as crushed.
+pub const CRUSHED: f32 = 0.9;
+
+/// The cloth that is narrower than on the paper ([`crushed_cloth`]).
+pub struct Crush {
+    /// The paper of the triangles narrower than [`CRUSHED`], and of all, cm².
+    pub cm2: f32,
+    pub of_cm2: f32,
+    /// Of their width on the paper, what those triangles keep: the mean by area and the least.
+    pub kept: f32,
+    pub least: f32,
+    /// The heights they are between, mm.
+    pub low: f32,
+    pub high: f32,
+}
+
+/// How much of the cloth is narrower than on the paper, and by how much: threads pushed
+/// together in the plane of the cloth instead of folding out of it. Per triangle the smaller
+/// principal stretch of the map from the paper to the garment worn (the square root of the
+/// smaller eigenvalue of `FᵀF`, `F` the 3×2 gradient of that map); 1 is the width on the paper.
+pub fn crushed_cloth(app: &App, pos: &[Vec3]) -> Crush {
+    let garment = app.engine().scene().drape.garment().expect("worn");
+    let (mut all, mut area, mut kept, mut least) = (0.0_f32, 0.0_f32, 0.0_f32, 1.0_f32);
+    let (mut low, mut high) = (f32::MAX, f32::MIN);
+    for corners in garment.indices.as_chunks::<3>().0 {
+        let at = corners.map(|v| pos[v as usize]);
+        let paper = corners.map(|v| glam::Vec2::from(garment.rest[v as usize].uv));
+        let (u1, u2) = (paper[1] - paper[0], paper[2] - paper[0]);
+        let det = u1.perp_dot(u2);
+        if det.abs() < 1e-6 {
+            continue;
+        }
+        let (e1, e2) = (at[1] - at[0], at[2] - at[0]);
+        // The columns of F: where the two axes of the paper go.
+        let weft = (e1 * u2.y - e2 * u1.y) / det;
+        let warp = (e2 * u1.x - e1 * u2.x) / det;
+        // FᵀF = [[ww, wv], [wv, vv]]: its smaller eigenvalue is the mean of the diagonal less
+        // the root of the discriminant.
+        let (ww, wv, vv) = (weft.dot(weft), weft.dot(warp), warp.dot(warp));
+        let smaller = f32::midpoint(ww, vv) - (0.25 * (ww - vv) * (ww - vv) + wv * wv).sqrt();
+        let narrow = smaller.max(0.0).sqrt();
+        let sheet = 0.5 * det.abs();
+        all += sheet;
+        if narrow < CRUSHED {
+            area += sheet;
+            kept += sheet * narrow;
+            least = least.min(narrow);
+            let height = (at[0].y + at[1].y + at[2].y) / 3.0;
+            (low, high) = (low.min(height), high.max(height));
+        }
+    }
+    Crush {
+        cm2: area / 100.0,
+        of_cm2: all / 100.0,
+        kept: if area > 0.0 { kept / area } else { 1.0 },
+        least,
+        low,
+        high,
+    }
 }

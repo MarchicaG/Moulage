@@ -25,7 +25,7 @@ fn garment(uv: &[[f32; 2]], indices: &[u32]) -> Garment {
     out.rest.extend(uv.iter().map(|&uv| RestVertex {
         uv,
         piece: 0,
-        pad: 0,
+        twin: 0,
     }));
     out.indices.extend_from_slice(indices);
     out.vert_tri_offsets.push(0);

@@ -20,6 +20,8 @@
 //! counts every block allocated by the process, so nothing else may run
 //! concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod flatten_common;
 
 use std::f64::consts::TAU;
@@ -29,9 +31,6 @@ use glam::DVec3;
 use mou_mesh::Topology;
 use mou_pattern::darts::{DartInput, DartProposer, DartStage};
 use mou_pattern::flatten::FlattenJob;
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -54,7 +53,10 @@ fn check_blocks(topo: &Topology) -> u64 {
 const ANALYSIS_BLOCKS: u64 = 24;
 const SETTLING_BLOCKS: u64 = 12;
 
-#[test]
+fn main() {
+    alone::run(a_proposal_allocates_only_inside_faer);
+}
+
 fn a_proposal_allocates_only_inside_faer() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

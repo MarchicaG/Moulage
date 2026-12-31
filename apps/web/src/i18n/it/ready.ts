@@ -56,6 +56,9 @@ export const ready = {
     /** The shirt collar on its stand, and the cuff (M10). */
     collar: (letters: readonly string[]) => `Prepara il colletto e cucilo sullo scollo: ${pairs(letters)}`,
     cuff: (letters: readonly string[]) => `Prepara il polsino e cucilo sul fondo della manica: ${pairs(letters)}`,
+    /** At a waist, in a casing of its own; at the end of a sleeve or of a leg, in the hem. */
+    elastic: (letters: readonly string[]) => `Prepara la coulisse e cucila sul bordo: ${pairs(letters)}. Poi infilaci l’elastico`,
+    elasticHem: (at: 'sleeve' | 'leg') => `Fai l’orlo in fondo alla ${at === 'sleeve' ? 'manica' : 'gamba'}, con l’elastico dentro`,
     /** As the PDF teaches it: the bags on the pieces, the side seam alone with the mouth left open, the bags closed after. */
     pocket: (letters: readonly string[]) =>
       `Prepara la tasca ${all(letters)}: cuci i sacchi sui due pezzi. Cucendo il fianco salta il tratto tra i due cerchietti doppi, poi chiudi i sacchi`,

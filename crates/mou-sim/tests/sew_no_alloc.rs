@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 mod mesh_common;
 
@@ -18,9 +20,6 @@ use mou_sim::sew::{EdgeCounts, SewPiece, Sewing, edge_counts, sew};
 /// The lattice these tests were written for, mm: they test the mesher on shapes of
 /// their own, not the step of the product (`mou_sim::mesh::STEP_MM`, 15 mm since D77).
 const STEP_MM: f64 = 10.0;
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -54,7 +53,10 @@ fn seam(a: (u32, u32), b: (u32, u32), twin: bool) -> Seam {
     }
 }
 
-#[test]
+fn main() {
+    alone::run(counts_and_sewing_made_again_allocate_nothing);
+}
+
 fn counts_and_sewing_made_again_allocate_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

@@ -17,7 +17,8 @@
 //!    position.
 //! 2. Stretch per triangle, [`strain_colored`] (one pass per colour, Gauss–Seidel) or
 //!    [`strain_jacobi`] (one gather per vertex), as [`StrainScheme`] says.
-//! 3. [`bend`]: one gather per vertex over the hinges (Jacobi).
+//! 3. [`bend`]: one gather per vertex over the hinges (Jacobi); a hinge folded past 105° is
+//!    pushed open besides ([`fold`]).
 //! 4. [`links`]: seam pairs and cords, one pass per colour.
 //! 5. [`bands`]: the tape along the closed loops of free border (D76, D85), one solve per
 //!    loop, kept within what is stable. Nothing without loops.
@@ -45,6 +46,9 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec2, Vec3, Vec4};
 
+use crate::mirror::FLIP;
+use crate::pack::RestVertex;
+
 /// The fixed step, s (D64).
 pub const STEP_SECONDS: f32 = 1.0 / 60.0;
 
@@ -68,6 +72,28 @@ pub const DENOMINATOR_FLOOR: f32 = 1e-20;
 
 /// A rest triangle under this area, mm², is inert: no stretch, no mass.
 pub const REST_AREA_MIN_MM2: f64 = 1e-9;
+
+/// `1 + cos θ` of a fold is not taken smaller than this (θ = 177.4°): the torque of [`fold`]
+/// has a pole where the two triangles lie on each other, and the contact of cloth on cloth
+/// keeps them from it long before (2 mm apart on a lattice of 15 mm is 172°).
+pub const FOLD_OPEN_FLOOR: f32 = 1e-3;
+
+/// Under this product of the doubled areas of its two triangles, mm⁴, a hinge has no fold
+/// angle: one of the two is a line.
+pub const FOLD_AREAS_FLOOR_MM4: f32 = 1e-12;
+
+/// The cosine of the fold angle a fold is pushed open from: 105°. Up to it the quadratic
+/// model is left alone ([`fold_torque`]).
+pub const FOLD_FROM_COS: f32 = -0.258_819_05;
+
+/// The cosine of the fold angle from which the push of [`fold`] is whole: 120°. From
+/// [`FOLD_FROM_COS`] to there it fades in.
+pub const FOLD_WHOLE_COS: f32 = -0.5;
+
+/// From this growth of the rest metric on a fold is pushed open ([`fold`]): the cloth is
+/// whole. Before, the triangles are those of the squeezed start (D61) and their folds are
+/// the squeeze's, not the cloth's; the blunt breast tips wait for the same (D203).
+pub const FOLD_GROWTH: f32 = 1.0;
 
 /// m² in a mm²: areal densities are given in g/m².
 const M2_PER_MM2: f32 = 1e-6;
@@ -490,12 +516,49 @@ pub struct Settings {
     /// in `(0, 1]`; 1 is the same both ways (off: the solver of M4-T05, to the bit). Cloth
     /// does not resist compression: it buckles, at wavelengths the lattice cannot show.
     /// Under 1 a gathered edge can come near the length of its cord (D79 takes
-    /// [`COMPRESSION_SOFT`]; measured in `tests/probe_weak.rs`).
+    /// [`COMPRESSION_SOFT`]; measured in `tests/probe_weak.rs`), and a thread never gives way
+    /// more easily than the cloth buckles ([`crushed`]).
     pub compression: f32,
+    /// Whether a thread pushed shorter is asked for the load that buckles the cloth
+    /// ([`BUCKLE_MM2`]), where the fabric folds ([`folds`]). Off, it is the soft thread of D79
+    /// alone: what a garment with a flounce is solved with
+    /// (`docs/plans/cuciture-e-tessuto-schiacciato-note.md`, "The flounce").
+    pub buckle: bool,
 }
 
 /// What D79 sets [`Settings::compression`] to in the product.
 pub const COMPRESSION_SOFT: f32 = 1e-3;
+
+/// The shortest wave the cloth is let fold in on the lattice of the product, mm: five steps of
+/// 15 mm (D77). A wave of four steps is a crest, a trough and the two nodes between: the
+/// lattice draws it as a saw, and it buckles in it under `2·B/h²`, the load of Euler for 67 mm.
+/// Under the load for 75 mm the cloth is crushed before it is sawn, and folds in every longer
+/// wave before it is crushed.
+pub const BUCKLE_WAVE_MM: f32 = 75.0;
+
+/// `λ²/4π²` for [`BUCKLE_WAVE_MM`], mm²: what turns the compliance of the bending into that of
+/// a thread pushed with the load that buckles it.
+///
+/// A sheet of bending stiffness `B` pushed in its plane buckles in waves of length `λ` under
+/// the load of Euler, `N = 4π²·B/λ²` per unit of width, and that load does not grow as the
+/// sheet is pushed further: the waves get deeper (their bending energy per unit of area is
+/// `N·ε` for a strain `ε`). A thread of stiffness `k` shortened by `C` pushes back with `k·C`;
+/// with the compliance `α̃_bend·C·λ²/4π²` in place of its own it pushes back with `N` whatever
+/// `C` is ([`crushed`]).
+///
+/// Why: the soft thread of D79 pushes back with a thousandth of `k·C`, whatever the bending.
+/// Crushing denim by a fifth of its width took a third of the load that folds it in waves of
+/// 75 mm, wool two thirds, so they were crushed and did not fold; calico and silk, which bend
+/// more easily for their threads, less so
+/// (`docs/plans/cuciture-e-tessuto-schiacciato-note.md`). Now crushing costs what the shortest
+/// fold costs, and a longer fold is cheaper than either.
+pub const BUCKLE_MM2: f32 = 142.482;
+
+/// A fabric whose soft thread is crushed by less than this before it pushes back with the load
+/// that buckles it is left to the soft thread alone ([`folds`]): a twentieth of a step of the
+/// lattice is 0.75 mm, and what is crushed by less shows nowhere. Silk, 3.5%; calico is at
+/// 11%, wool 27%, jersey 42%, denim 56%.
+pub const BUCKLE_LEAST: f32 = 0.05;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -509,6 +572,7 @@ impl Default for Settings {
             growth: 1.0,
             ramp: 1.0,
             compression: 1.0,
+            buckle: true,
         }
     }
 }
@@ -574,7 +638,9 @@ pub struct Uniforms {
     pub inv_dt: f32,
     /// What is left of the velocity after the damping of one substep.
     pub keep: f32,
-    /// [`Settings::compression`]: 1 is off.
+    /// [`Settings::compression`]: 1 is off. Negative where the soft thread is left alone
+    /// (a fabric that does not fold, [`folds`], or [`Settings::buckle`] off), as soft as its
+    /// absolute value says.
     pub compression: f32,
 }
 
@@ -600,9 +666,24 @@ impl Uniforms {
             thickness: settings.thickness,
             inv_dt: 1.0 / dt,
             keep: (1.0 - settings.damping * dt).max(0.0),
-            compression: settings.compression,
+            compression: if settings.compression < 1.0
+                && !(settings.buckle && folds(fabric, settings.compression))
+            {
+                -settings.compression
+            } else {
+                settings.compression
+            },
         }
     }
+}
+
+/// Whether a thread of `fabric` pushed shorter is asked for the load that buckles the cloth
+/// ([`BUCKLE_MM2`]): whether its softer thread, as soft as `compression` makes it, would be
+/// crushed by [`BUCKLE_LEAST`] of its length before that load is reached.
+#[must_use]
+pub fn folds(fabric: &Fabric, compression: f32) -> bool {
+    let thread = fabric.weft.min(fabric.warp);
+    fabric.bend >= BUCKLE_LEAST * BUCKLE_MM2 * compression * thread
 }
 
 /// The buffers that change: one `Vec4` per vertex each. Allocated once; a step allocates
@@ -807,6 +888,32 @@ pub fn predict(state: &mut State, u: &Uniforms) {
     }
 }
 
+/// The compliance a thread of compliance `alpha` is solved with when its constraint (how
+/// much longer it is than at rest, as a share of its length on the paper) is `constraint`.
+///
+/// Pulled, its own. Pushed shorter it gives way more easily, its compliance divided by
+/// [`Uniforms::compression`] (D79; at 1 it is as stiff pushed as pulled, and this is off),
+/// but never more easily than the cloth buckles: at most the compliance that makes it push
+/// back with the load of Euler for the shortest wave of the lattice ([`BUCKLE_MM2`]), and
+/// never less than its own. Where the uniforms ask for the soft thread alone (a negative
+/// [`Uniforms::compression`]: a fabric that does not fold, a garment with a flounce) that
+/// load is not asked.
+#[inline]
+#[must_use]
+pub fn crushed(alpha: f32, constraint: f32, u: &Uniforms) -> f32 {
+    let give = u.compression.abs();
+    if give < 1.0 && constraint < 0.0 {
+        let held = if u.compression > 0.0 {
+            alpha.max(-constraint * u.alpha_bend * BUCKLE_MM2)
+        } else {
+            f32::MAX
+        };
+        (alpha / give).min(f32::MAX).min(held)
+    } else {
+        alpha
+    }
+}
+
 /// The three stretch constraints of one triangle, solved one after the other on its own
 /// corners: shear, weft, warp (the last one solved is the best kept, and the warp is what
 /// carries the weight). Returns the corrections of the three corners.
@@ -822,8 +929,7 @@ pub fn predict(state: &mut State, u: &Uniforms) {
 /// `Δxᵢ = wᵢ ∇ᵢC Δλ`. Since `F_u = a·e1 + c·e2`, `∇₁F_u = a`, `∇₂F_u = c`, `∇₀F_u = −(a+c)`
 /// (times the identity), and the same with `b`, `d` for `F_v`.
 ///
-/// A thread shorter than its rest is solved with its compliance divided by
-/// [`Uniforms::compression`] (D79): at 1 it is as stiff pushed as pulled. `tuning` is
+/// A thread shorter than its rest is solved with the compliance of [`crushed`]. `tuning` is
 /// [`Tuning::OFF`] in the solver as specified: shear first.
 #[inline]
 #[allow(clippy::many_single_char_names, clippy::similar_names)]
@@ -871,11 +977,7 @@ fn solve_triangle(
         let dir = f / len.max(STRETCH_FLOOR);
         let constraint = len - target.sqrt();
         // A thread pushed shorter gives way more easily (off at 1; a `select` in a shader).
-        let alpha = if u.compression < 1.0 && constraint < 0.0 {
-            (alpha / u.compression).min(f32::MAX)
-        } else {
-            alpha
-        };
+        let alpha = crushed(alpha, constraint, u);
         let r = -(p + q);
         let denominator = w[0] * (r * r) + w[1] * (p * p) + w[2] * (q * q) + rest.inv_area * alpha;
         let lambda = -constraint / denominator.max(DENOMINATOR_FLOOR);
@@ -977,6 +1079,11 @@ pub fn strain_jacobi_tuned(state: &mut State, cloth: &Cloth<'_>, u: &Uniforms, t
 /// `Δxᵢ = −wᵢ kᵢ q / (Σ wⱼkⱼ² + α̃)`: no angle, no normal, no square root, and nothing to
 /// divide by when the hinge is flat. `q` is taken on the edges from vertex 0 (the weights
 /// sum to zero), never on the positions. Mass splitting as in [`strain_jacobi`].
+///
+/// Then, once the cloth is whole ([`FOLD_GROWTH`]), a second gather over the same hinges for
+/// those folded past 105°: [`fold`]. It is a loop of its own, after the first, and leaves
+/// `delta` as the first wrote it wherever no hinge of the vertex is folded: a cloth that folds
+/// nowhere past 105° is bent by the same operations as before, to the bit.
 pub fn bend(state: &mut State, cloth: &Cloth<'_>, u: &Uniforms) {
     let pos = &state.pos;
     let rows = cloth.vert_hinges;
@@ -999,8 +1106,181 @@ pub fn bend(state: &mut State, cloth: &Cloth<'_>, u: &Uniforms) {
             sum += q * scale;
         }
         *out = sum.extend(0.0);
+        if u.growth < FOLD_GROWTH {
+            continue;
+        }
+        let mut open = Vec3::ZERO;
+        let mut folded = false;
+        for &entry in rows.row(v) {
+            let hinge = &cloth.hinges[(entry / 4) as usize];
+            let at = hinge.v.map(|i| pos[i as usize]);
+            let shares = [0, 1, 2, 3].map(|c| rows.count(hinge.v[c] as usize) * at[c].w);
+            if let Some(fold) = fold(at.map(Vec4::truncate), shares, hinge.k, u.alpha_bend) {
+                open -= fold.gradient[(entry % 4) as usize] * (pos[v].w * fold.step);
+                folded = true;
+            }
+        }
+        if folded {
+            *out = (sum + open).extend(0.0);
+        }
     }
     apply_delta(state);
+}
+
+/// What [`fold`] adds to the torque of the quadratic model on a hinge, over `k_bend·c²`
+/// (`c² = |e|²/(A0 + A1)`, what the weights of [`Hinge::k`] make of an edge `e` between two
+/// triangles of areas `A0`, `A1`), and how fast that grows with the fold angle θ (0 flat, π
+/// folded back), as the cosine of the angle gives them. Both are 0 up to 105°
+/// ([`FOLD_FROM_COS`]).
+///
+/// **What fails.** The energy of the quadratic model is `½·|q|² = 2·sin²(θ/2) = 1 − cos θ` and
+/// its torque `sin θ`: it grows to the right angle and then falls, to nothing where the two
+/// triangles lie on each other, because the model measures the curvature by the sum of the two
+/// conormals, which cannot be longer than 2. A compressed fold that passes the right angle
+/// therefore snaps shut, and stays shut: on a lattice of 15 mm it stood at 172°, held open by
+/// the thickness of the contact alone, a crease as sharp as a pressed one
+/// (`docs/plans/seta-pieghe-note.md`).
+///
+/// **The loop.** A fold of real cloth is a loop. Between two layers `g` apart there is room
+/// for a loop of radius `g/2` at most, and a strip bent to the radius `r` through a half turn
+/// holds `½·B·π/r` per unit length: the energy of a fold goes as **one over the distance
+/// between its two layers**. One step of the lattice from the edge the two triangles of a
+/// hinge are `2·h·cos(θ/2)` apart, and `cos(θ/2) = √((1 + cos θ)/2)`, so the energy of the
+/// loop is `a/√(1 + cos θ)`. With `a = 2` its torque,
+///
+/// `sin θ·(1 + cos θ)^(−3/2)`,
+///
+/// is that of the quadratic model at the right angle, 1; for a square lattice the loop
+/// itself gives `a = π/√2`, a tenth more.
+///
+/// **The fade.** What is added is the loop's torque less the quadratic model's,
+/// `sin θ·((1 + cos θ)^(−3/2) − 1)`, times a fade `s` that goes from 0 at 105° to 1 at 120°
+/// ([`FOLD_WHOLE_COS`]): `s = t²·(3 − 2t)`, with `t` the share of the way from the one cosine
+/// to the other. The torque of a hinge is then 1 at 90°, 0.966 at 105°, 1.17 at 110°, 1.78 at
+/// 115°, 2.45 at 120°, 10.2 at 150°: where it fell to nothing it now sags by a thirtieth and
+/// then rises without end.
+///
+/// Why from 105° and not from the right angle, where the two torques meet: up to there the
+/// quadratic model has lost a thirtieth of its torque and nothing snaps, and the cloth that
+/// stops short of it is most of what is worn. Calico and wool hanging free fold to 90° to
+/// 104° at rest or for a few steps of the fall (`seta-pieghe-note.md`), and the tests that
+/// hold how they hang stand within a thousandth of their limits: pushed by as little as a
+/// hundredth of the torque from 90° on, the hem of the wheel skirt in calico closed 0.4 cm²
+/// less and its two sides at 54 came 0.2 mm further from each other's image. A hinge that
+/// does not pass 105° gets nothing, so a cloth that folds nowhere past it is bent by the same
+/// operations as before, to the bit.
+///
+/// The second number is the derivative of the first by the angle: with `τ` the loop's torque
+/// less the quadratic's and `τ′ = ½·(3 − cos θ)·(1 + cos θ)^(−3/2) − cos θ` its own,
+/// `s·τ′ + s′·τ`, `s′ = 6t·(1 − t)·sin θ/(cos 105° − cos 120°)`. `1 + cos θ` is not taken
+/// under [`FOLD_OPEN_FLOOR`].
+///
+/// The curvature that grows without bound as an edge folds back is that of discrete elastic
+/// rods, `2·tan(θ/2)` (Bergou et al. 2008, "Discrete elastic rods"), which Tamstorf and
+/// Grinspun 2013 ("Discrete bending forces and their Jacobians") take to hinges; here it is
+/// the energy that is matched to a loop, not the curvature, and only where the quadratic
+/// model fails.
+#[must_use]
+pub fn fold_torque(cos: f32) -> [f32; 2] {
+    if cos >= FOLD_FROM_COS {
+        return [0.0, 0.0];
+    }
+    let cos = cos.max(FOLD_OPEN_FLOOR - 1.0);
+    let open = 1.0 + cos;
+    let sin = (1.0 - cos * cos).max(0.0).sqrt();
+    let tight = 1.0 / (open * open.sqrt());
+    let (torque, slope) = (sin * (tight - 1.0), 0.5 * (3.0 - cos) * tight - cos);
+    let span = FOLD_FROM_COS - FOLD_WHOLE_COS;
+    let t = ((FOLD_FROM_COS - cos) / span).min(1.0);
+    let fade = t * t * (3.0 - 2.0 * t);
+    let fade_slope = 6.0 * t * (1.0 - t) * sin / span;
+    [fade * torque, fade * slope + fade_slope * torque]
+}
+
+/// What opens a hinge folded past 105°: see [`fold`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fold {
+    /// The gradient of the fold angle at the four vertices of the hinge, 1/mm: along the
+    /// normals of the two triangles at the opposite vertices, and what balances them at the two
+    /// ends of the edge. They sum to zero and turn nothing.
+    pub gradient: [Vec3; 4],
+    /// A vertex of inverse area `w` moves by `−w·step·gradient`: mm³.
+    pub step: f32,
+}
+
+/// The second term of [`bend`], for one hinge: `x` its four vertices (the two of the edge,
+/// then the opposite one of each triangle), `shares` the inverse area of each times the
+/// hinges it is in (the mass splitting of [`bend`]), `k` its weights. `None` up to 105°
+/// ([`FOLD_FROM_COS`]), and for a hinge with a triangle or an edge of no size.
+///
+/// **Why a term of its own.** Past a right angle the force of the quadratic model is the
+/// wrong one twice over. Its size falls ([`fold_torque`]); and its direction is that of the
+/// mean curvature normal, the sum of the two conormals, which for a fold nearly closed lies
+/// *in* the two triangles: it pulls the opposite vertices towards the edge and turns nothing.
+/// Making it larger (a gain `θ/sin θ` was tried, `docs/plans/ruota-note.md`) only squeezes the
+/// cloth beside the fold, which gives way: pushed, a thread is a thousand times softer than
+/// pulled ([`COMPRESSION_SOFT`]). So the extra torque is applied as a torque: along the
+/// gradient of the fold angle (Grinspun et al. 2003, "Discrete shells"; the four directions of
+/// Bridson et al. 2003, "Simulation of clothing with folds and wrinkles"), `n0·|e|/|n0|²` and
+/// `n1·|e|/|n1|²` at the two opposite vertices, towards the other triangle, and at the ends of
+/// the edge what makes the four sum to zero and turn nothing: each opposite vertex shared
+/// between the two ends as the foot of its height divides the edge.
+///
+/// **How much.** The force on vertex `i` is `−k_bend·c²·τ(θ)·∇ᵢθ` with `τ` the first of
+/// [`fold_torque`]. As for the first term the step is implicit, so that a fold pressed nearly
+/// shut, where `τ` is huge, is not thrown open: one Newton step of the hinge alone,
+/// `Δxᵢ = −wᵢ·c²τ·∇ᵢθ / (c²τ′·Σⱼ wⱼ|∇ⱼθ|² + α̃)`, with `τ′` the second of [`fold_torque`]
+/// (Baraff and Witkin 1998, "Large steps in cloth simulation", linearise the force the same
+/// way). While `α̃` leads it is the force itself; where the fold is stiff the angle goes at
+/// most the Newton step `τ/τ′` back, which from 120° is to 103° and from anywhere else stops
+/// short of that.
+/// `c²` is read from the hinge as it is, `k₂k₃·|n0||n1|/|e|²`: on the paper that is
+/// `|e|²/(A0 + A1)` times the layers of [`Hinge::k`], with no number more in the hinge.
+#[must_use]
+pub fn fold(x: [Vec3; 4], shares: [f32; 4], k: [f32; 4], alpha_bend: f32) -> Option<Fold> {
+    let edge = x[1] - x[0];
+    let (to2, to3) = (x[2] - x[0], x[3] - x[0]);
+    let (n0, n1) = (edge.cross(to2), to3.cross(edge));
+    let across = n0.dot(n1);
+    if across >= 0.0 {
+        return None;
+    }
+    let (l0, l1, e2) = (n0.dot(n0), n1.dot(n1), edge.dot(edge));
+    let areas = (l0 * l1).sqrt();
+    if areas <= FOLD_AREAS_FLOOR_MM4 || e2 <= LENGTH_FLOOR_MM * LENGTH_FLOOR_MM {
+        return None;
+    }
+    let cos = across / areas;
+    if cos >= FOLD_FROM_COS {
+        return None;
+    }
+    let [torque, slope] = fold_torque(cos);
+    // The side of the first triangle the second is on: the angle grows as the opposite
+    // vertices come towards each other. Folded flat there is no side, and nothing is added.
+    let over = to3.dot(n0);
+    let side = if over > 0.0 {
+        1.0
+    } else if over < 0.0 {
+        -1.0
+    } else {
+        0.0
+    };
+    let length = e2.sqrt();
+    let g2 = n0 * (side * length / l0);
+    let g3 = n1 * (side * length / l1);
+    let (f0, f1) = (to2.dot(edge) / e2, to3.dot(edge) / e2);
+    let g0 = -(1.0 - f0) * g2 - (1.0 - f1) * g3;
+    let g1 = -f0 * g2 - f1 * g3;
+    let c2 = k[2] * k[3] * areas / e2;
+    let spread = shares[0] * g0.dot(g0)
+        + shares[1] * g1.dot(g1)
+        + shares[2] * g2.dot(g2)
+        + shares[3] * g3.dot(g3);
+    let step = c2 * torque / (c2 * slope * spread + alpha_bend).max(DENOMINATOR_FLOOR);
+    Some(Fold {
+        gradient: [g0, g1, g2, g3],
+        step,
+    })
 }
 
 /// Second half of a gather, per vertex (`pos`, `disp`, `delta`: 3 buffers): the gathered
@@ -1380,6 +1660,39 @@ pub fn weld_speeds(state: &mut State, cloth: &Cloth<'_>, u: &Uniforms) {
             let share = apart / (wa + wb).max(DENOMINATOR_FLOOR);
             state.vel[a] = (state.vel[a].truncate() + share * wa).extend(0.0);
             state.vel[b] = (state.vel[b].truncate() - share * wb).extend(0.0);
+        }
+    }
+}
+
+/// The two halves of a garment as one, per vertex (`pos`, `vel`, `rest`: 3 buffers), once at the
+/// end of a step and only of a garment whose vertices have twins
+/// ([`Garment::mirrored`](crate::pack::Garment::mirrored)): the projection `(1 + M)/2` of
+/// [`crate::mirror`] on the states that are their own mirror image.
+///
+/// A vertex and its twin go where the mean of one and of the image of the other is, and take the
+/// mean of their speeds the same way; a vertex on the fold, its own twin, goes on the middle. The
+/// lower of the two writes both, so no vertex is written twice. A pinned vertex (`w` 0) stays
+/// where it is, and its twin with it.
+pub fn mirror(state: &mut State, rest: &[RestVertex]) {
+    for (i, vertex) in rest.iter().enumerate().take(state.pos.len()) {
+        let Some(j) = (vertex.twin as usize).checked_sub(1) else {
+            continue;
+        };
+        if j < i || j >= state.pos.len() {
+            continue;
+        }
+        let (a, b) = (state.pos[i], state.pos[j]);
+        #[allow(clippy::float_cmp)] // a pin is exactly 0
+        if a.w == 0.0 || b.w == 0.0 {
+            continue;
+        }
+        let place = 0.5 * (a.truncate() + b.truncate() * FLIP);
+        let speed = 0.5 * (state.vel[i].truncate() + state.vel[j].truncate() * FLIP);
+        state.pos[i] = place.extend(a.w);
+        state.vel[i] = speed.extend(0.0);
+        if j != i {
+            state.pos[j] = (place * FLIP).extend(b.w);
+            state.vel[j] = (speed * FLIP).extend(0.0);
         }
     }
 }

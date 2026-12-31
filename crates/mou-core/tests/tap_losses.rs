@@ -1,5 +1,6 @@
 //! What each of the things sewn to a line does to those already there (zip, fly, slit, pocket,
-//! buttons, waistband, facing, flounce): nothing goes off the pattern without a word before the tap.
+//! buttons, waistband, facing, flounce, collar, cuff, elastic): nothing goes off the pattern without a
+//! word before the tap.
 
 #[path = "common/fly.rs"]
 #[allow(dead_code)]
@@ -13,12 +14,13 @@ use mou_core::{
     Lost, PatternTarget, PieceId, PointerPhase, TapLosses,
 };
 
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "zip", "fly", "slit", "pocket", "buttons", "band", "facing", "flounce", "collar", "cuff",
+    "elastic",
 ];
 
 /// Every golden garment.
-const ALL: [&str; 19] = [
+const ALL: [&str; 21] = [
     "abito",
     "abito-chemisier",
     "abito-lungo",
@@ -31,11 +33,13 @@ const ALL: [&str; 19] = [
     "corpetto-manica-lunga",
     "corpetto-piega",
     "gonna",
+    "gonna-elastico",
     "gonna-guidata",
     "gonna-piega",
     "gonna-ruota",
     "gonna-volant",
     "pantaloni",
+    "pantaloni-elastico",
     "pantaloni-patta",
     "tuta",
 ];
@@ -74,6 +78,9 @@ fn held(engine: &Engine) -> BTreeSet<(&'static str, u32)> {
     for c in v.cuffs.iter().filter(|c| c.problem.is_none()) {
         put("cuff", c.curve);
     }
+    for c in v.elastics.iter().filter(|c| c.problem.is_none()) {
+        put("elastic", c.curve);
+    }
     for c in v.laps.iter().filter(|c| c.problem.is_none()) {
         let piece = v.pieces.iter().find(|p| p.id == c.piece).expect("a piece");
         put("buttons", piece.edges[c.edge as usize].curve);
@@ -99,6 +106,20 @@ fn put(engine: &mut Engine, kind: &str, curve: CurveId, gesture: u32) {
     };
     let collar = beside(&view(engine).collar_edges).map(|k| view(engine).collars[k].curve);
     let facing = beside(&view(engine).facing_edges).map(|k| view(engine).facings[k].curve);
+    // A waistband, a facing or a cuff takes the place of the elastic of its border.
+    let elastic = beside(&view(engine).elastic_edges).map(|k| view(engine).elastics[k].curve);
+    let instead = match kind {
+        "band" | "facing" => true,
+        "cuff" => engine.interaction().cuff.is_some(),
+        _ => false,
+    };
+    let instead = elastic
+        .filter(|_| instead)
+        .map(|curve| Command::SetElastic {
+            curve,
+            mm: None,
+            gesture,
+        });
     // Nor is a flounce offered where a collar or a cuff is: the switch is off, and says why.
     let refused = |c: mou_core::FlounceChip| c.curve == curve && c.problem.is_some();
     if kind == "flounce" && engine.interaction().flounce.is_some_and(refused) {
@@ -126,6 +147,11 @@ fn put(engine: &mut Engine, kind: &str, curve: CurveId, gesture: u32) {
             mm: Some(60.0),
             gesture,
         }],
+        "elastic" => vec![Command::SetElastic {
+            curve,
+            mm: Some(25.0),
+            gesture,
+        }],
         "zip" => vec![Command::SetZip { curve, on, gesture }],
         "fly" => vec![Command::SetFly { curve, on, gesture }],
         "slit" => vec![Command::SetSlit { curve, on, gesture }],
@@ -149,7 +175,7 @@ fn put(engine: &mut Engine, kind: &str, curve: CurveId, gesture: u32) {
             gesture,
         }],
     };
-    for cmd in cmds {
+    for cmd in instead.into_iter().chain(cmds) {
         engine.submit(cmd);
     }
     engine.submit(Command::EndGesture { gesture });
@@ -170,6 +196,8 @@ fn lost(before: &BTreeSet<(&'static str, u32)>, after: &BTreeSet<(&'static str, 
             "flounce" => out.flounce = true,
             "collar" => out.collar = true,
             "cuff" => out.cuff = true,
+            "elastic" => out.elastic = true,
+            "buttons" => out.buttons = true,
             _ => panic!("{kind} is gone, and nothing says so"),
         }
     }
@@ -196,6 +224,7 @@ fn announced(engine: &mut Engine, kind: &str, curve: CurveId) -> Lost {
             "facing" => all.facing,
             "collar" => all.collar,
             "cuff" => all.cuff,
+            "elastic" => all.elastic,
             // One put after the others is refused, with its reason.
             _ => None,
         }
@@ -215,6 +244,12 @@ fn losses(engine: &mut Engine, piece: PieceId, curve: CurveId) -> TapLosses {
     }
     settle(engine);
     engine.interaction().losses.unwrap_or_default()
+}
+
+/// Whether the wearer cannot get in.
+fn shut(engine: &Engine) -> bool {
+    let entry = view(engine).entry.as_ref();
+    entry.is_some_and(|e| e.verdict == mou_core::scene::entry::Verdict::No)
 }
 
 fn undo(engine: &mut Engine) {
@@ -263,6 +298,7 @@ fn singles(engine: &mut Engine) -> Vec<(&'static str, CurveId)> {
 #[test]
 fn nothing_goes_without_a_word() {
     let (mut pairs, mut losing, mut wrong) = (0, 0, Vec::new());
+    let mut shuts = Vec::new();
     let mut kinds = BTreeSet::new();
     for name in ALL {
         let mut engine = load(name, 44);
@@ -271,6 +307,7 @@ fn nothing_goes_without_a_word() {
         for &(a, ca) in &singles {
             put(&mut engine, a, ca, 2000);
             let before = held(&engine);
+            let open = !shut(&engine);
             for &(b, cb) in singles.iter().filter(|&&own| own != (a, ca)) {
                 let said = announced(&mut engine, b, cb);
                 let table = view(&engine).clone();
@@ -278,6 +315,13 @@ fn nothing_goes_without_a_word() {
                 put(&mut engine, b, cb, 3000);
                 let after = held(&engine);
                 let is = lost(&before, &after);
+                // In the place of an elastic it needs a zip, and the table offers it.
+                let entry = view(&engine).entry.as_ref();
+                let offered = entry.is_some_and(|e| e.remedy.is_some());
+                let instead = is.elastic && ["band", "facing", "cuff"].contains(&b) && offered;
+                if open && shut(&engine) && !instead {
+                    shuts.push(format!("{name}: {a}@{} then {b}@{}", ca.0, cb.0));
+                }
                 pairs += 1;
                 losing += u32::from(!is.is_empty());
                 if said != is {
@@ -301,10 +345,58 @@ fn nothing_goes_without_a_word() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(kinds, BTreeSet::from(KINDS));
     println!("{pairs} pairs, {losing} losing");
+    // Nor does any tap shut out the wearer who could get in.
+    assert!(shuts.is_empty(), "{}", shuts.join("\n"));
     assert!(
         pairs > 3800 && losing > 280,
         "{pairs} pairs, {losing} losing"
     );
+}
+
+/// The strip on the bias says that the collar goes, or the facing, as a facing does; the step is named
+/// after it, and one undo gives the finish back.
+#[test]
+fn a_bias_strip_says_what_it_takes_the_place_of() {
+    let label = |engine: &Engine| engine.history().undo_label();
+    for (name, collar) in [("camicia", true), ("camicetta", true), ("abito", false)] {
+        let mut engine = load(name, 44);
+        if held(&engine).iter().all(|h| h.0 != "collar") {
+            let curve = view(&engine).collarable[0];
+            put(
+                &mut engine,
+                if collar { "collar" } else { "facing" },
+                curve,
+                1,
+            );
+        }
+        let before = held(&engine);
+        let own = if collar { "collar" } else { "facing" };
+        let on = before.iter().find(|h| h.0 == own).expect("a finish").1;
+        let said = |engine: &mut Engine| {
+            let curve = CurveId(on);
+            let mut pieces = view(engine).pieces.iter();
+            let piece = pieces.find(|p| p.edges.iter().any(|e| e.curve == curve));
+            let piece = piece.expect("on the table").id;
+            losses(engine, piece, curve).bias
+        };
+        let lost = said(&mut engine).expect("it says so");
+        let only = Lost {
+            collar,
+            facing: !collar,
+            ..Lost::default()
+        };
+        assert_eq!(lost, only, "{name}");
+        let gesture = GestureId(77);
+        let curve = CurveId(on);
+        engine.submit(Command::SetBias { curve, gesture });
+        engine.submit(Command::EndGesture { gesture });
+        settle(&mut engine);
+        assert_eq!(self::lost(&before, &held(&engine)), only, "{name}");
+        assert_eq!(label(&engine), Some(mou_core::EditLabel::SetBias));
+        assert_eq!(said(&mut engine), None, "{name}: nothing is there");
+        undo(&mut engine);
+        assert_eq!(held(&engine), before, "{name}");
+    }
 }
 
 /// The zip that lets the wearer in is offered whatever is selected, and says what it takes away too.

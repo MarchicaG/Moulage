@@ -62,11 +62,12 @@ export const entry = {
    * the shoulders, where the arms go in one at a time (`arms`). `way` is one of the sentences above, `m` a measure below.
    */
   just: {
-    effort: (way: string, m: string) => `${way} Passa con un po' di fatica, ma il tessuto cede: ${m}.`,
+    effort: (way: string, m: string) => `${way} È giusto ma si infila, perché il tessuto cede: ${m}.`,
     room: (way: string, m: string) => `${way} Passa con poco spazio: ${m}.`,
     arms: (way: string, m: string) => `${way} Passa un braccio alla volta: ${m}.`,
   },
-  past: (at: EntryPlace, have: string, need: string) => `${measured[at]} ${have} cm e deve passare su ${need} cm`,
+  /** `opened`: the garment has an opening, and is that wide with it undone. */
+  past: (at: EntryPlace, have: string, need: string, opened: boolean) => `${opened ? 'da aperto, ' : ''}${measured[at]} ${have} cm, per i ${need} cm che ci passano`,
   stretch: (m: string) => `Dipende da quanto cede il tessuto: ${m}.`,
   measure: (at: EntryPlace, have: string, need: string) => `${measured[at]} ${have} cm, ne servono ${need}`,
   /** The number is that of the shoulders: they are named. */
@@ -84,6 +85,9 @@ export const entry = {
   notYet: 'Non ci si entra ancora',
   noRemedy: 'Una cerniera non basta: serve più larghezza.',
   two: 'Servono due cerniere.',
+  /** Not known, but with the zip of the button beside it is. */
+  unsure: 'Potrebbe essere stretto da infilare: con una cerniera ci si entra di sicuro.',
+  unsureTwo: 'Potrebbe essere stretto da infilare: con due cerniere ci si entra di sicuro.',
   /** No zip is enough as it is: what to widen, for `zips` more zips (0, 1 or 2) to be. */
   widen(places: readonly Widen[], zips: number): string {
     const w = listOf(places.map((p) => `${widened[p.at]} di ${p.cm} cm`), 'e');

@@ -10,6 +10,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -29,9 +31,6 @@ use mou_pattern::seams::{SeamInput, SeamTable, seams};
 /// pieces of the skirt, 5 and 6 for those of the bodice.
 const UNION_BLOCKS: u64 = 8;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
@@ -46,7 +45,10 @@ struct Part {
     centre: f64,
 }
 
-#[test]
+fn main() {
+    alone::run(the_cutting_lines_allocate_only_inside_the_union);
+}
+
 #[allow(clippy::too_many_lines)]
 fn the_cutting_lines_allocate_only_inside_the_union() {
     let _profiler = dhat::Profiler::builder().testing().build();

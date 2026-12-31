@@ -88,7 +88,7 @@ fn the_table_says_what_the_check_says() {
         .map(|d| d.file_name().into_string().expect("a name"))
         .collect();
     names.sort();
-    assert_eq!(names.len(), 19, "{names:?}");
+    assert_eq!(names.len(), 21, "{names:?}");
     for name in &names {
         for size in [38, 44, 54] {
             let engine = garment(&json(name), size);

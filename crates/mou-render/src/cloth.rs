@@ -128,7 +128,8 @@ pub struct ClothRest {
     pub uv: [f32; 2],
     /// Index of the piece in the garment.
     pub piece: u32,
-    /// Free; written as 0.
+    /// Not read here. The simulation keeps there the twin of the vertex plus one, 0 for none
+    /// (`mou_sim::pack::RestVertex::twin`).
     pub pad: u32,
 }
 

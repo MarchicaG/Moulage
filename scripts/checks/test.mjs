@@ -52,7 +52,7 @@ const SERIAL_NAMES = new Set([
   'sdf', 'cpu_reference', 'shaders', 'timers', 'app_frame', 'dress_side', 'fabric_fall', 'drape_fall',
   'drape_golden', 'drape_worn_edit', 'sleeve_probe', 'wheel_probe', 'fabric_hold', 'flounce_borders',
   'flounce_rest',
-  // no_alloc binaries that are `harness = false` (no `--test-threads`) or open a GPU device. The CPU-only
+  // no_alloc binaries that measure for long or open a GPU device. The CPU-only
   // no_alloc tests run in the pool: the counting allocator is per process, so neighbours cannot touch it.
   'no_alloc', 'app_no_alloc', 'mirror_no_alloc', 'cloth_no_alloc',
   // rewrites apps/web/src/generated/*.ts while sketch_json and sketch_check read SketchProblem.ts

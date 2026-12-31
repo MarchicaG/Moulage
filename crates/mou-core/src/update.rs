@@ -16,6 +16,7 @@ use crate::history::History;
 use crate::lines::{CurveId, CurveKind, Lines, NodeId};
 use crate::pieces::{Copies, EdgeKey, Edges, Mirrored, PieceId, Pieces};
 use crate::refs::{LandmarkKey, RefLineKey};
+use crate::scene::elastics::ElasticAt;
 pub use crate::scene::entry::RemedyPart as EntryRemedyPart;
 pub use crate::scene::entry::Widen as EntryWiden;
 use crate::scene::entry::{
@@ -172,8 +173,8 @@ pub struct AvatarView {
     /// The ease is held at the waist, because the garment hangs from it (D191): less there than
     /// `ease_mm`, or it would slide down.
     pub waist_held: bool,
-    /// The same at the bust, for a garment without straps (D193): there is none there. With
-    /// garments apart both can be: a skirt under a top without straps (D200).
+    /// The same at the bust, for a garment without straps (D193) or over one shoulder: there is
+    /// none there. With garments apart both can be: a skirt under a top without straps (D200).
     pub bust_held: bool,
     /// The fabric of the garment (`Document.fabric`, D72; `setFabric` changes it). Tela
     /// for a document without one.
@@ -266,6 +267,12 @@ pub struct LinesView {
     pub curves: Vec<CurveView>,
     /// The switch "Specchio" (D48): [`Document::symmetry`](crate::Document::symmetry).
     pub symmetry: bool,
+    /// The mirror is off and cannot be turned on: something of the garment is on the right half of the
+    /// body, and `setSymmetry` would be refused as `rightSide`. Absent otherwise; as it was before the
+    /// gesture while one is open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub right_half: bool,
 }
 
 impl LinesView {
@@ -705,6 +712,15 @@ pub struct PatternView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<BandEdgeView>>")]
     pub cuff_edges: Vec<BandEdgeView>,
+    /// The elastics the user asked for (M11), by line, those of lines without a free edge left out.
+    /// Absent without any, like the edges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<ElasticView>>")]
+    pub elastics: Vec<ElasticView>,
+    /// The edges of the pieces they hold, as `band_edges`: `band` is the index in `elastics`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<BandEdgeView>>")]
+    pub elastic_edges: Vec<BandEdgeView>,
     /// The pockets the user asked for (M8), by line, those of lines that take none left out.
     /// Absent without any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -900,6 +916,11 @@ pub struct Lost {
     pub flounce: bool,
     pub collar: bool,
     pub cuff: bool,
+    pub elastic: bool,
+    /// The buttons of a centre that the tap is not about, or that an elastic sews.
+    pub buttons: bool,
+    /// A centre left open, which is sewn.
+    pub open: bool,
 }
 
 impl Lost {
@@ -913,6 +934,7 @@ impl Lost {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TapLosses {
+    /// Of a zip that is there, what goes with it when it is taken off.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub zip: Option<Lost>,
@@ -949,6 +971,10 @@ pub struct TapLosses {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub collar: Option<Lost>,
+    /// The strip cut on the bias, with the finish of the neckline it takes the place of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bias: Option<Lost>,
     /// The zip down the front that a collar refused offers ([`CollarChip::zip_mm`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -956,6 +982,11 @@ pub struct TapLosses {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cuff: Option<Lost>,
+    /// The elastic, with what the tap itself takes off the waist; of one that is there, what goes with
+    /// it when it is taken off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elastic: Option<Lost>,
     /// The zip that lets the wearer in ([`EntryView::remedy`]), whatever is selected.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1211,6 +1242,22 @@ pub struct CuffChip {
     pub problem: Option<CuffProblem>,
 }
 
+/// The elastic of the waist, or of the end of the sleeves or the legs, selected, there or not yet
+/// ([`Command::SetElastic`](crate::Command::SetElastic)). What the tap takes away is in
+/// [`TapLosses::elastic`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ElasticChip {
+    /// The line: what `setElastic` names. That of the elastic, if the border has one on another line.
+    pub curve: CurveId,
+    pub at: ElasticAt,
+    /// The narrowest and the widest there, mm.
+    pub min_mm: f64,
+    pub most_mm: f64,
+    /// Why there can be none, found out by the tap just taken back; `null` otherwise.
+    pub problem: Option<ElasticProblem>,
+}
+
 /// A cuff of the document on the table ([`PatternView::cuffs`]): a straight band, folded, sewn
 /// beyond the end of a sleeve. Derived: never in the file.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -1296,6 +1343,52 @@ pub enum BandProblem {
     Slit,
 }
 
+/// An elastic of the document on the table (M11): the border opens to let the wearer in, and the
+/// elastic holds it as long as it was traced. Everything but the line and the width is derived, size by
+/// size. The fields after `problem` are 0 with one.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ElasticView {
+    /// The line it is on; the elastic is that of the whole border the line is part of.
+    pub curve: CurveId,
+    /// Width of the elastic, mm: what was asked, within what that border takes.
+    pub width_mm: f64,
+    pub at: ElasticAt,
+    /// Why there is none: the pattern is as without it. `null` when it holds.
+    pub problem: Option<ElasticProblem>,
+    /// Length of the border as opened, mm, and held by the elastic on the body: as it was traced, or as
+    /// the arm or the leg there if these are slimmer.
+    pub ring_mm: f64,
+    pub worn_mm: f64,
+    /// The elastic to cut, mm, its lap included, and how long it has to stretch for the wearer to get in.
+    pub cut_mm: f64,
+    pub stretch_mm: f64,
+    /// How many times longer the border is than the elastic holds it.
+    pub ratio: f64,
+    /// The same on the other sleeve or the other leg: two to cut.
+    pub pair: bool,
+    /// Darts end at the border: they do the work of the elastic.
+    pub darts: bool,
+    /// The letter of the casing, at a waist; 0 in a hem.
+    pub label: u32,
+}
+
+/// Why a line has no elastic. A key (D8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ElasticProblem {
+    /// Neither the waist of a garment that hangs from it, nor the end of a sleeve or of a leg.
+    NotHere,
+    /// The border has the elastic of another line already.
+    Taken,
+    /// A zip, a slit or an open centre reaches the border.
+    Opening,
+    /// A piece does not open that much, or something else asked of it would not hold.
+    NoRoom,
+    /// The border is too short or too long.
+    Length,
+}
+
 /// An edge of a piece a band is sewn to ([`PatternView::band_edges`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1332,6 +1425,8 @@ pub enum ExtraKind {
     CollarStand,
     /// The collar on that stand, cut as it: `label` is the letter between the two.
     Collar,
+    /// The casing of an elastic at a waist (M11): `band` is the index in `elastics`.
+    Casing,
     /// A cuff (M10): `band` is the index in `cuffs`.
     Cuff,
 }
@@ -1441,6 +1536,8 @@ pub struct EntryView {
     pub have_mm: f64,
     /// What goes through there is the shoulders with the arms: `need_mm` is theirs.
     pub shoulders: bool,
+    /// The garment has an opening, and that girth is with it undone.
+    pub opened: bool,
     /// The edges of the border it is, in order round it, to light it up; empty for a section
     /// inside the garment.
     pub ring: Vec<EntryEdgeView>,
@@ -1448,7 +1545,8 @@ pub struct EntryView {
     pub section_y: Option<f64>,
     /// A border goes over the head and one shoulder: there is no measure of that.
     pub one_shoulder: bool,
-    /// With the verdict `no`, the seam to open; `null` if no opening is enough.
+    /// With the verdict `no`, the seam to open; `null` if no opening is enough. With `unknown` and the
+    /// silence `unsure`, the one with which the wearer surely gets in.
     pub remedy: Option<EntryRemedyView>,
     /// A second seam to open together with it, where one is not enough: one `setZip` on a line
     /// of either puts both.
@@ -1692,6 +1790,10 @@ pub struct SewingStepView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub bias: Option<BiasView>,
+    /// On a step `elastic`: which, index in `PatternView.elastics`. Absent on every other step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elastic: Option<u32>,
 }
 
 /// The borders of the garment finished with strips cut on the bias, which are no pieces.
@@ -1758,6 +1860,10 @@ pub enum SewingStepKind {
     Collar,
     /// Make a cuff and sew it on (M10), after the seam of the sleeve: `label` is that of `cuffs`.
     Cuff,
+    /// Put in an elastic (M11): at a waist, after the bands, sew on its casing, whose letter is `label`,
+    /// and pass it; at the end of a sleeve or of a leg, after the other hems, sew the hem with it inside, and
+    /// `label` and `count` are 0.
+    Elastic,
     /// Finish and fold back the edges of a slit (M8), and fasten its top: right before the hem.
     /// `closure` is its index in `slits`.
     Slit,
@@ -2673,6 +2779,10 @@ pub struct InteractionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub cuff: Option<CuffChip>,
+    /// The elastic of the waist selected, also while it has one (M11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elastic: Option<ElasticChip>,
     /// What the buttons just put have closed, while they are the last step: an undo gives it
     /// back with them. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3113,6 +3223,7 @@ mod tests {
                     closure: None,
                     place: None,
                     bias: None,
+                    elastic: None,
                 },
                 SewingStepView {
                     kind: SewingStepKind::Hem,
@@ -3122,6 +3233,7 @@ mod tests {
                     closure: None,
                     place: None,
                     bias: None,
+                    elastic: None,
                 },
             ],
             closed_around: false,
@@ -3146,6 +3258,8 @@ mod tests {
             cuffable: Vec::new(),
             cuffs: Vec::new(),
             cuff_edges: Vec::new(),
+            elastics: Vec::new(),
+            elastic_edges: Vec::new(),
             pockets: Vec::new(),
             pocket_edges: Vec::new(),
             pocket_marks: Vec::new(),
@@ -3291,6 +3405,7 @@ mod tests {
                     inner_cut_mm: Some(32.5),
                 }],
                 symmetry: true,
+                right_half: false,
             }),
             pieces: Some(PiecesView {
                 pieces: vec![
@@ -3352,6 +3467,7 @@ mod tests {
                 flounce: None,
                 collar: None,
                 cuff: None,
+                elastic: None,
             }),
             anchors: Some(AnchorsView {
                 enabled: true,

@@ -56,6 +56,8 @@ pub struct Page {
     pub texts: Vec<String>,
     /// The same texts, with where they are.
     pub written: Vec<Written>,
+    /// The white rectangles under words, least and most corner, mm.
+    pub grounds: Vec<[DVec2; 2]>,
 }
 
 /// A text where it is on the paper.
@@ -112,6 +114,7 @@ struct State {
     dashed: bool,
     dash: Vec<f64>,
     gray: f64,
+    fill: f64,
 }
 
 enum Tok {
@@ -205,6 +208,7 @@ fn read_page(stream: &str, height_mm: f64) -> Page {
         dashed: false,
         dash: Vec::new(),
         gray: 0.0,
+        fill: 0.0,
     };
     let mut stack: Vec<State> = Vec::new();
     // Points, written with `re`, has a curve.
@@ -250,6 +254,7 @@ fn read_page(stream: &str, height_mm: f64) -> Page {
                     }
                     "w" => state.width = operands[n - 1] * state.ctm[0].hypot(state.ctm[1]),
                     "G" => state.gray = operands[n - 1],
+                    "g" => state.fill = operands[n - 1],
                     "m" => subpaths.push((
                         vec![to_mm(&state, operands[n - 2], operands[n - 1])],
                         false,
@@ -286,7 +291,15 @@ fn read_page(stream: &str, height_mm: f64) -> Page {
                             });
                         }
                     }
-                    "f" | "n" => subpaths.clear(),
+                    "f" => {
+                        let white = state.fill.to_bits() == 1.0_f64.to_bits();
+                        let rects = subpaths.drain(..).filter(|(_, rect, _)| white && *rect);
+                        page.grounds.extend(rects.map(|(pts, ..)| {
+                            let of = |f: fn(DVec2, DVec2) -> DVec2| pts.iter().copied().reduce(f);
+                            [of(DVec2::min), of(DVec2::max)].map(|p| p.expect("four corners"))
+                        }));
+                    }
+                    "n" => subpaths.clear(),
                     "Tf" => font = (font_name == "F2", operands[n - 1]),
                     "Tm" => text_at = operands[n - 6..].try_into().expect("six numbers"),
                     name if name.starts_with('/') => name[1..].clone_into(&mut font_name),

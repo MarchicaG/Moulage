@@ -377,19 +377,26 @@ pub fn first_zip<'a>(
         trial.set(curve, Some(closure));
         resolve(trial, table, mirror, piece, work, set);
         let own = |c: &&SeamClosure| c.curve == curve && c.problem != Some(ClosureProblem::Unsewn);
-        let Some(c) = set.closures.iter().find(own) else {
+        let Some(mut c) = set.closures.iter().find(own).copied() else {
             continue;
         };
+        // Whole centimetres that fit; a seam opened to its end stays open to its end at
+        // every size.
+        let steps = ((c.open_mm() + 0.01) / CLOSURE_STEP_MM).floor().max(1.0);
+        closure.mm = (!c.reaches[1]).then_some(steps * CLOSURE_STEP_MM);
+        // So long it may end too near to the end of a short seam.
+        if c.problem.is_none() && closure.mm.is_some_and(|short| short < mm) {
+            trial.set(curve, Some(closure));
+            resolve(trial, table, mirror, piece, work, set);
+            let refused = set.closures.iter().find(own).and_then(|c| c.problem);
+            c.problem = refused;
+        }
         let holds = c.problem.is_none();
         let up_from_hem = on_hem && c.reaches[0] && c.fall < 0.0;
         let rank = [holds, !up_from_hem, c.reaches[0], c.fall >= 0.0];
         if best.is_some_and(|(b, _)| b >= rank) {
             continue;
         }
-        // Whole centimetres that fit; a seam opened to its end stays open to its end at
-        // every size.
-        let steps = ((c.open_mm() + 0.01) / CLOSURE_STEP_MM).floor().max(1.0);
-        closure.mm = (!c.reaches[1]).then_some(steps * CLOSURE_STEP_MM);
         best = Some((
             rank,
             FirstZip {

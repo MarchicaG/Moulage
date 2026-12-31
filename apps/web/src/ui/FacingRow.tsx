@@ -4,6 +4,7 @@ import { language } from '../i18n';
 import { strings } from '../strings';
 import { bandState } from './bandLogic';
 import { collarState } from './collarLogic';
+import { elasticOn } from './elasticLogic';
 import { facingState, facingTap, inOneStep, type FacingState } from './facingLogic';
 import { clientGestureLocked, useGestureLocked } from './gestureLock';
 import { withLoss } from './lossLogic';
@@ -42,14 +43,14 @@ export function FacingRow({ className }: { className?: string }) {
   if (state === null || !shown || collarState(pattern, selection) !== null) return null;
   return (
     <FacingRowView
-      // That it takes the place of the waistband is in its own sentence.
-      state={withLoss(state, interaction?.losses?.facing, 'band')}
+      // That it takes the place of the waistband or of the elastic is in its own sentence.
+      state={withLoss(state, interaction?.losses?.facing, 'band', 'elastic')}
       locked={locked}
       className={className}
       onToggle={() => {
         if (clientGestureLocked(client)) return;
         const band = bandState(pattern, selection);
-        inOneStep(() => client.beginGesture(), (c) => client.dispatch(c), facingTap(state, band?.on === true ? band.curve : null));
+        inOneStep(() => client.beginGesture(), (c) => client.dispatch(c), facingTap(state, band?.on === true ? band.curve : null), state.on ? null : elasticOn(pattern, state.curve));
       }}
     />
   );

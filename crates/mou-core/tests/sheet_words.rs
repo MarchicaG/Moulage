@@ -39,7 +39,7 @@ fn passes(a: DVec2, b: DVec2, area: [DVec2; 2]) -> bool {
 
 #[test]
 fn the_words_of_a_sheet_are_on_nothing_else() {
-    let (mut sheets, mut moved) = (0, 0);
+    let (mut sheets, mut moved, mut grounds) = (0, 0, 0);
     for (name, json) in documents::documents() {
         let mut engine = Engine::new();
         engine.submit(Command::SetLanguage { lang: Lang::En });
@@ -73,6 +73,13 @@ fn the_words_of_a_sheet_are_on_nothing_else() {
                     ];
                     let on_paper = own[0].cmpge(DVec2::ZERO).all();
                     assert!(on_paper && own[1].x < pdf.paper_mm.x, "{what}: {own:?}");
+                    // With no place free, on a white ground of their own.
+                    let covers =
+                        |g: &[DVec2; 2]| g[0].cmple(own[0]).all() && g[1].cmpge(own[1]).all();
+                    if page.grounds.iter().any(covers) {
+                        grounds += 1;
+                        continue;
+                    }
                     // The crosses at the corners too.
 
                     for path in page.paths.iter().filter(|p| !p.rect) {
@@ -91,7 +98,8 @@ fn the_words_of_a_sheet_are_on_nothing_else() {
             }
         }
     }
-    println!("{moved} of {sheets} sheets have them at another place");
+    println!("{moved} of {sheets} sheets have them at another place, {grounds} on a ground");
+    assert!(grounds * 100 < sheets, "{grounds} of {sheets} on a ground");
     assert!(sheets > 1000 && moved > 0, "{moved} of {sheets}");
 }
 

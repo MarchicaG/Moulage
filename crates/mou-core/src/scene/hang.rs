@@ -31,8 +31,15 @@
 //! that cross without a shared node are not joined, and the garment then keeps its whole ease.
 //!
 //! It hangs from the bust if such a line is nearer to the bust than to the waist, and no node of it
-//! is higher than half way from the underarm to the shoulder: with a strap, a sleeve or one shoulder
-//! the top of the garment goes over the shoulder.
+//! is higher than half way from the underarm to the shoulder: with straps or a sleeve the top of
+//! the garment goes over the shoulders.
+//!
+//! **One shoulder** is held at the bust too: a line drawn whole that is over that height where it
+//! crosses one side of the body, a quarter of the way round, and under it where it crosses the
+//! other. A garment tied round the neck is bare on both and keeps its ease. On the bare side
+//! nothing carries the garment but its rim, and an ease lifts that rim off the body and lengthens
+//! it: the whole of it sank round the one strap, by 2.4 mm for each mm of ease
+//! (`tests/strapless_rest.rs`).
 //!
 //! With it goes how low the line is ([`Hang::hold_at`]): the ease is held down to there, or a
 //! garment that starts under the waist of the body would have, at its top, a part of the ease
@@ -76,7 +83,7 @@
 //! is planned on the body with the whole ease; if it turns out to hang from the waist it is
 //! planned once more, with [`Hang::suppose`], on the body it will be cut on.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use glam::Vec3A;
 use mou_mesh::body::zones::FaceZone;
@@ -94,6 +101,9 @@ pub const HOLD_WAIST: bool = true;
 
 /// The same for a garment without straps, at the bust.
 pub const HOLD_BUST: bool = true;
+
+/// And for one over one shoulder alone. Off, it has the whole ease everywhere, as before.
+pub const HOLD_ONE_SHOULDER: bool = true;
 
 /// `at` if the ease is held there at all.
 pub fn held(at: Option<HoldAt>) -> Option<HoldAt> {
@@ -193,11 +203,18 @@ impl Levels {
 impl Levels {
     /// Where a garment with the top line `top` hangs from (module docs, "The rule").
     fn hold(&self, top: Top) -> Option<HoldAt> {
-        let Top { mean, low, high } = top;
+        let Top {
+            mean,
+            low,
+            high,
+            sides,
+        } = top;
+        let bare = sides.map(|side| side <= self.straps);
+        let one_shoulder = HOLD_ONE_SHOULDER && bare[0] != bare[1];
         if mean <= self.top {
             let drop = (self.waist - low) / (self.waist - self.hips);
             Some(HoldAt::Waist(drop.max(0.0)))
-        } else if high <= self.straps {
+        } else if high <= self.straps || one_shoulder {
             let drop = (self.bust - low) / (self.bust - self.waist);
             Some(HoldAt::Bust(drop.max(0.0)))
         } else {
@@ -259,6 +276,9 @@ struct Top {
     mean: f32,
     low: f32,
     high: f32,
+    /// Its height where it crosses the left side of the body and the right: of a line drawn on one
+    /// half, its highest, on both.
+    sides: [f32; 2],
 }
 
 /// Where the garment hangs from, kept from one update to the next. See the
@@ -579,6 +599,7 @@ impl Hang {
         let place = |i: u32| self.nodes.get(i as usize).copied().flatten();
         let (mut sum, mut round) = (0.0, 0.0);
         let (mut low, mut high) = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut sides = [f32::NEG_INFINITY; 2];
         let mut take = |i: u32, j: u32, way: f32| {
             for p in [i, j].into_iter().filter_map(place) {
                 low = low.min(p.height);
@@ -587,6 +608,15 @@ impl Hang {
             if let (Some(a), Some(b)) = (place(i), place(j)) {
                 sum += way.abs() * f32::midpoint(a.height, b.height);
                 round += way.abs();
+                let whole = Round::Whole;
+                let across = whole.way(a.angle, b.angle);
+                for (side, at) in sides.iter_mut().zip([FRAC_PI_2, -FRAC_PI_2]) {
+                    // Not a number, and in no segment, for an upright one.
+                    let share = whole.way(a.angle, at) / across;
+                    if (0.0..=1.0).contains(&share) {
+                        *side = side.max(a.height + share * (b.height - a.height));
+                    }
+                }
             }
         };
         let depth = |mut i: u32| {
@@ -612,6 +642,7 @@ impl Hang {
             mean: sum / round,
             low,
             high,
+            sides: if closing.is_some() { sides } else { [high; 2] },
         })
     }
 }

@@ -6,6 +6,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 mod sdf_common;
 
@@ -13,9 +15,6 @@ use glam::{Vec3, Vec3A};
 use mou_sim::cpu::Collider;
 use mou_sim::sdf::{SdfBuilder, SdfGrid};
 use sdf_common::{Shape, cuboid, sphere};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -26,7 +25,10 @@ fn build(builder: &mut SdfBuilder, shape: &Shape, units: u32) {
     while !builder.advance(&shape.pos, &shape.tris, units) {}
 }
 
-#[test]
+fn main() {
+    alone::run(a_field_built_again_allocates_nothing);
+}
+
 fn a_field_built_again_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

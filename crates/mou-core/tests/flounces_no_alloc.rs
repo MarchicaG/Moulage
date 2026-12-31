@@ -4,15 +4,14 @@
 //!
 //! A test binary of its own with a single test: dhat counts every block of the process.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/fly.rs"]
 #[allow(dead_code)]
 mod common;
 
 use common::load;
 use mou_core::{Command, CurveId, Engine, FlounceSpec, GestureId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const FRAMES: u32 = 240;
 
@@ -37,7 +36,10 @@ fn run(
     (shown, dhat::HeapStats::get().total_blocks - before)
 }
 
-#[test]
+fn main() {
+    alone::run(a_garment_with_a_flounce_allocates_nothing_in_the_loop);
+}
+
 fn a_garment_with_a_flounce_allocates_nothing_in_the_loop() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let there_and_back = |i: u32| f64::from((i % 40).min(40 - i % 40));

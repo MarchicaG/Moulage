@@ -62,7 +62,11 @@ fn covering(
         .iter()
         .map(|c| *c == Some(CentreKind::Fold))
         .collect();
-    let rigid = Rigid { centre, legs: &[] };
+    let rigid = Rigid {
+        centre,
+        legs: &[],
+        rise: &[],
+    };
     let (mut hem, mut opening) = (HemWorkspace::new(), SpreadWorkspace::new());
     let done = drop_hem_covering(
         &mut out,

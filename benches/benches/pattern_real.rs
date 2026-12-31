@@ -191,6 +191,7 @@ fn spread_skirt_front(c: &mut Criterion) {
     let rigid = Rigid {
         centre: &centre,
         legs: &[],
+        rise: &[],
     };
     let mut ws = SpreadWorkspace::new();
     let mut opened = PatternPiece::new();

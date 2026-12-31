@@ -65,7 +65,9 @@ export const app: typeof it = {
     setBand: 'Waistband',
     setFacing: 'Facing',
     setCollar: 'Collar',
+    setBias: 'Bias',
     setCuff: 'Cuff',
+    setElastic: 'Elastic',
     setFlounce: 'Flounce',
   },
 };

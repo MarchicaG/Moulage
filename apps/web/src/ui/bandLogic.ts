@@ -1,6 +1,7 @@
 import type { BandEdgeView, BandView, Command, ExtraKind, ExtraPieceView, GestureId, PagesView, PatternView, SelectionView } from '../generated';
 import { fmt } from '../i18n';
 import { strings } from '../strings';
+import { elasticOn } from './elasticLogic';
 import { boxOf, edgeLabel, letterOf, pathData, ticksData, type PiecePath, type SeamLabel } from './patternLogic';
 
 /**
@@ -38,7 +39,7 @@ function bandHelp(band: BandView): Pick<BandState, 'help' | 'tone'> {
   return { help: text.replace('{n}', cm(band.ringMm)).replace('{m}', cm(band.overlapMm)), tone: 'info' };
 }
 
-type Table = Pick<PatternView, 'pieces' | 'bands' | 'bandEdges' | 'waist' | 'entry'>;
+type Table = Pick<PatternView, 'pieces' | 'bands' | 'bandEdges' | 'waist' | 'entry'> & Partial<Pick<PatternView, 'elastics' | 'elasticEdges'>>;
 
 /**
  * Of the line selected, on the table or on the body: its band, or that of the border it is part of, or the
@@ -52,25 +53,27 @@ export function bandState(pattern: Table | null, selection: SelectionView | null
   const bands = pattern.bands ?? [];
   const along = (pattern.bandEdges ?? []).find((e) => pattern.pieces.find((p) => p.id === e.piece)?.edges[e.edge]?.curve === curve);
   const band = bands.find((b) => b.curve === curve) ?? (along === undefined ? undefined : bands[along.band]);
-  if (band !== undefined) return { curve: band.curve, on: true, heightMm: band.heightMm, holds: band.problem === null, ...bandHelp(band) };
+  // Both in the document: the elastic is what holds, and a tap changes them over.
+  const held = elasticOn(pattern, curve) !== null;
+  if (band !== undefined && !(held && band.problem === 'taken')) return { curve: band.curve, on: true, heightMm: band.heightMm, holds: band.problem === null, ...bandHelp(band) };
   const told = pattern.entry !== undefined && pattern.entry.verdict !== 'unknown';
   const free = () => pattern.pieces.some((p) => p.edges.some((e) => e.curve === curve && e.kind === 'free' && !e.hem));
-  if (!(pattern.waist?.includes(curve) ?? false) && (told || !free())) return null;
-  return { curve, on: false, heightMm: FIRST_BAND_MM, holds: false, help: strings.band.offer, tone: 'info' };
+  if (band === undefined && !(pattern.waist?.includes(curve) ?? false) && (told || !free())) return null;
+  return { curve: band?.curve ?? curve, on: false, heightMm: FIRST_BAND_MM, holds: false, help: held ? `${strings.band.offer} ${strings.elastic.instead}` : strings.band.offer, tone: 'info' };
 }
 
-/** The edits of a band, or the commands of a cuff: a tap is one gesture, and so is a drag of the height, one edit per step. */
+/** The edits of a band, or the commands of a cuff or of an elastic: a tap is one gesture, and so is a drag of the height, one edit per step. */
 export class BandGesture {
   private open: GestureId | null = null;
   constructor(
     private readonly newGesture: () => GestureId,
     private readonly emit: (cmd: Command) => void,
-    private readonly type: 'setBand' | 'setCuff' = 'setBand',
+    private readonly type: 'setBand' | 'setCuff' | 'setElastic' = 'setBand',
   ) {}
   change(curve: number, mm: number | null): void {
     this.open ??= this.newGesture();
-    // The core moves the end of the sleeve with its cuff: a command, not an edit alone.
-    this.emit(this.type === 'setCuff' ? { type: 'setCuff', curve, mm, gesture: this.open } : { type: 'edit', edit: { type: 'setBand', curve, mm }, gesture: this.open });
+    // The core moves the end of the sleeve with its cuff, and takes the zip off with an elastic: a command, not an edit alone.
+    this.emit(this.type !== 'setBand' ? { type: this.type, curve, mm, gesture: this.open } : { type: 'edit', edit: { type: 'setBand', curve, mm }, gesture: this.open });
   }
   close(): void {
     const gesture = this.open;
@@ -104,13 +107,15 @@ export interface ExtraPath {
   sewnTo: { piece: number; curve: number } | null;
 }
 
-type Sewn = Pick<PatternView, 'pieces' | 'extras' | 'bandEdges' | 'facingEdges' | 'collarEdges' | 'cuffEdges' | 'pocketEdges' | 'laps' | 'flies' | 'closureEdges' | 'flounceEdges'>;
+type Sewn = Pick<PatternView, 'pieces' | 'extras' | 'bandEdges' | 'facingEdges' | 'collarEdges' | 'cuffEdges' | 'pocketEdges' | 'laps' | 'flies' | 'closureEdges' | 'flounceEdges' | 'elasticEdges'>;
 
 /** The edge of the garment an extra is sewn to: its `band` is an index in the list of its own kind. */
 function sewnSide(pattern: Sewn | null, { kind, band }: Pick<ExtraPieceView, 'kind' | 'band'>): { piece: number; edge: number } | undefined {
   switch (kind) {
     case 'waistband':
       return pattern?.bandEdges?.find((e) => e.band === band);
+    case 'casing':
+      return pattern?.elasticEdges?.find((e) => e.band === band);
     case 'facing':
       return pattern?.facingEdges?.find((e) => e.band === band);
     case 'flounce':
@@ -176,8 +181,8 @@ export function facingFoldLabel(piece: Pick<ExtraPath, 'fold' | 'centre'>, scale
   return [mx + nx * off, my + ny * off];
 }
 
-/** The letters of the bands, of the facings, of the collar, of the cuffs and of the flounce on the edges of the garment, once each. */
-export function bandLabels(pattern: Pick<PatternView, 'bands' | 'bandEdges' | 'facings' | 'facingEdges' | 'collars' | 'collarEdges' | 'cuffs' | 'cuffEdges' | 'flounces' | 'flounceEdges'> | null, paths: readonly PiecePath[], scale: number): SeamLabel[] {
+/** The letters of the bands, of the facings, of the casing of an elastic, of the collar, of the cuffs and of the flounce on the edges of the garment, once each. */
+export function bandLabels(pattern: Pick<PatternView, 'bands' | 'bandEdges' | 'facings' | 'facingEdges' | 'collars' | 'collarEdges' | 'cuffs' | 'cuffEdges' | 'flounces' | 'flounceEdges' | 'elastics' | 'elasticEdges'> | null, paths: readonly PiecePath[], scale: number): SeamLabel[] {
   const out = new Map<string, SeamLabel>();
   const add = (kind: string, sides: readonly BandEdgeView[], labelOf: (index: number) => number | undefined) => {
     for (const side of sides) {
@@ -194,6 +199,8 @@ export function bandLabels(pattern: Pick<PatternView, 'bands' | 'bandEdges' | 'f
   add('facing', pattern?.facingEdges ?? [], (i) => (pattern?.facings?.[i]?.problem === null ? pattern.facings[i].label : undefined));
   add('collar', pattern?.collarEdges ?? [], (i) => (pattern?.collars?.[i]?.problem === null ? pattern.collars[i].labels[0] : undefined));
   add('cuff', pattern?.cuffEdges ?? [], (i) => (pattern?.cuffs?.[i]?.problem === null ? pattern.cuffs[i].label : undefined));
+  // In a hem there is no casing to sew, and no letter.
+  add('elastic', pattern?.elasticEdges ?? [], (i) => (pattern?.elastics?.[i]?.problem === null && pattern.elastics[i].at === 'waist' ? pattern.elastics[i].label : undefined));
   add('flounce', pattern?.flounceEdges ?? [], (i) => pattern?.flounces?.[i]?.label);
   return [...out.values()];
 }

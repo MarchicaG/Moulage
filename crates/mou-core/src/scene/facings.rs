@@ -705,7 +705,7 @@ fn face(
         return Err(FacingProblem::Collar);
     }
     let edges = work.rings.edges_of(ring);
-    let mut banded = bands.held().flat_map(|b| &b.edges);
+    let mut banded = bands.taken_edges();
     if banded.any(|b| edges.iter().any(|e| same_edge(b, e))) {
         return Err(FacingProblem::Band);
     }

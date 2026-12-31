@@ -26,6 +26,12 @@
 //! of the links: `sew_speed.wgsl`, with `pos`, `vel`, `links` (3), makes the speed of what is sewn
 //! together one ([`crate::cpu::weld_speeds`]).
 //!
+//! At the end of a step of a garment that starts as its own mirror image and has a flounce
+//! ([`Garment::mirrored`]), until a hand takes the cloth ([`Plan::fall_free`]): `mirror.wgsl`, per
+//! vertex, with `pos`, `vel`, `rest` (3), makes its two halves the image of each other again
+//! ([`crate::mirror`], [`crate::cpu::mirror`]). After the speeds of the seams: what is sewn
+//! together and has one speed has one after it too, the mean of means.
+//!
 //! That is what [`PASSES`](crate::pack::PASSES) says each binds, under the eight of WebGPU.
 //! A garment without hinges skips bend and apply, one without seams the links, one without
 //! tapes bands ([`Plan::dispatches_per_substep`]); without a field of the skin
@@ -82,7 +88,7 @@ use crate::cpu::{SKIN_PASSES, Uniforms};
 use crate::gpu::grab::{Grab, GrabBindings};
 use crate::gpu::normals::{MAX_VERTICES, U32_BYTES, VEC4_BYTES, sized, storage, whole};
 use crate::gpu::touch::{self, Touch, TouchBindings};
-use crate::pack::{Garment, uniform_bytes};
+use crate::pack::{Garment, RestVertex, uniform_bytes};
 use crate::sdf::{STEP_MM, SdfGrid};
 
 /// Label of the pass and of its timestamp query.
@@ -101,6 +107,11 @@ pub const RANGE_STRIDE: u32 = 256;
 
 /// Bytes of a range: `first`, `count`.
 const RANGE_BYTES: u64 = 8;
+
+/// Bytes of one rest vertex: as many as a place, so the pass of the mirror binds the three it
+/// reads for the same vertices.
+const TWIN_BYTES: u64 = size_of::<RestVertex>() as u64;
+const _: () = assert!(TWIN_BYTES == VEC4_BYTES);
 
 /// The slot of the ranges buffer the tapes read: after those of the triangle colours.
 #[allow(clippy::cast_possible_truncation)] // 64
@@ -248,6 +259,10 @@ pub struct SolverBuffers<'a> {
     pub ranges: &'a wgpu::Buffer,
     /// `None` while there is no skin to stay out of: no collision.
     pub field: Option<FieldBuffers<'a>>,
+    /// The rest vertices, of which the pass of the mirror reads the twins
+    /// ([`RestVertex::twin`](crate::pack::RestVertex::twin)). `None`: no garment falls with
+    /// its two halves as one, whatever its plan says.
+    pub rest: Option<&'a wgpu::Buffer>,
 }
 
 impl SolverBuffers<'_> {
@@ -303,6 +318,7 @@ pub struct Solver {
     apply: Stage,
     links: Stage,
     weld_speeds: Stage,
+    mirror: Stage,
     bands: Stage,
     collide: Stage,
     velocity: Stage,
@@ -326,6 +342,7 @@ pub struct SolverBindings {
     /// `None` without a buffer of links.
     links: Option<wgpu::BindGroup>,
     weld_speeds: Option<wgpu::BindGroup>,
+    mirror: Option<wgpu::BindGroup>,
     bands: Option<wgpu::BindGroup>,
     /// The collision and the end of a substep with the contact; `None` without a field.
     collide: Option<[wgpu::BindGroup; 2]>,
@@ -370,6 +387,8 @@ pub struct Plan {
     band_workgroups: u32,
     /// [`Garment::shared_speed`].
     shared_speed: bool,
+    /// [`Garment::mirrored`], until a hand takes the cloth ([`Plan::fall_free`]).
+    mirrored: bool,
 }
 
 impl Plan {
@@ -408,6 +427,7 @@ impl Plan {
             link_workgroups: [0; MAX_COLORS],
             band_workgroups: count(garment.bands.len()),
             shared_speed: garment.shared_speed,
+            mirrored: garment.mirrored(),
         };
         let size = NonZeroU64::new(RANGES_BYTES)
             .filter(|size| ranges.size() >= size.get())
@@ -435,6 +455,17 @@ impl Plan {
             put(LINK_SLOT as usize + c, range[0], len);
         }
         Ok(plan)
+    }
+
+    /// Whether a step ends with the pass of the mirror ([`crate::mirror`]).
+    pub fn mirrors(&self) -> bool {
+        self.mirrored
+    }
+
+    /// From now on the two halves of the garment fall each by itself: a hand has taken the
+    /// cloth, and what it did to one half is not undone.
+    pub fn fall_free(&mut self) {
+        self.mirrored = false;
     }
 
     /// Colours of the triangles: dispatches of the strain in a substep.
@@ -661,6 +692,17 @@ impl Solver {
                     storage(4, true, LINK_BYTES),
                 ],
             ),
+            mirror: Stage::new(
+                device,
+                "mou.sim.mirror",
+                include_str!("../shaders/mirror.wgsl"),
+                "mirror_main",
+                &[
+                    storage(0, false, VEC4_BYTES),
+                    storage(1, false, VEC4_BYTES),
+                    storage(2, true, TWIN_BYTES),
+                ],
+            ),
             bands: Stage::new(
                 device,
                 "mou.sim.bands",
@@ -828,6 +870,17 @@ impl Solver {
                 ],
             )
         });
+        // One rest vertex is as long as a place ([`TWIN_BYTES`]).
+        let mirror = buffers
+            .rest
+            .filter(|rest| rest.size() >= per_vertex)
+            .map(|rest| {
+                self.mirror.group(
+                    device,
+                    "mou.sim.mirror",
+                    &[vertex(0, pos), vertex(1, vel), vertex(2, rest)],
+                )
+            });
         let bands = buffers.bands.map(|b| {
             self.bands.group(
                 device,
@@ -854,6 +907,7 @@ impl Solver {
             bend,
             links,
             weld_speeds,
+            mirror,
             bands,
             collide: self.collide_group(device, buffers, per_vertex),
             velocity,
@@ -1132,6 +1186,16 @@ impl Solver {
                     pass.dispatch_workgroups(workgroups, 1, 1);
                 }
             }
+        }
+        // The two halves as one, last of all ([`crate::cpu::mirror`]); not under a hand, which
+        // holds one of them.
+        if plan.mirrored
+            && grabbing.is_none()
+            && let Some(group) = &bindings.mirror
+        {
+            pass.set_pipeline(&self.mirror.pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.dispatch_workgroups(vertices, 1, 1);
         }
     }
 }

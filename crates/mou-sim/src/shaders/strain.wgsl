@@ -62,6 +62,8 @@ struct TriRest {
 const STRETCH_FLOOR: f32 = 1e-9;
 // `cpu::DENOMINATOR_FLOOR`.
 const DENOMINATOR_FLOOR: f32 = 1e-20;
+// `cpu::BUCKLE_MM2`.
+const BUCKLE_MM2: f32 = 142.482;
 // `f32::MAX`, written exactly: a compliance saturates there instead of becoming infinite.
 const F32_MAX: f32 = 0x1.fffffep+127f;
 
@@ -70,13 +72,20 @@ const F32_MAX: f32 = 0x1.fffffep+127f;
 // that of vertex 0. Returns the direction of the thread (xyz) and the multiplier (w).
 //
 // A thread pushed shorter than its rest gives way more easily (D79): its compliance is
-// divided by `compression`; at 1 it is as stiff pushed as pulled.
+// divided by `compression`; at 1 it is as stiff pushed as pulled. But never more easily than
+// the cloth buckles: its compliance is at most the one that makes it push back with the load
+// of Euler for the shortest wave of the lattice (`cpu::BUCKLE_MM2`).
 fn thread(f: vec3<f32>, p: f32, q: f32, goal: f32, alpha: f32, w: vec3<f32>, inv_area: f32) -> vec4<f32> {
     let len = length(f);
     let dir = f / max(len, STRETCH_FLOOR);
     let constraint = len - sqrt(goal);
-    let soft = u.compression < 1.0 && constraint < 0.0;
-    let compliance = select(alpha, min(alpha / u.compression, F32_MAX), soft);
+    let give = abs(u.compression);
+    let soft = give < 1.0 && constraint < 0.0;
+    // `cpu::crushed`: never softer than the load that buckles the cloth lets it be; a negative
+    // `compression` asks for the soft thread alone.
+    let folded = max(alpha, -constraint * u.alpha_bend * BUCKLE_MM2);
+    let held = select(F32_MAX, folded, u.compression > 0.0);
+    let compliance = select(alpha, min(min(alpha / give, F32_MAX), held), soft);
     let r = -(p + q);
     let denominator = w.x * (r * r) + w.y * (p * p) + w.z * (q * q) + inv_area * compliance;
     let lambda = -constraint / max(denominator, DENOMINATOR_FLOOR);

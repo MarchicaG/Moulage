@@ -486,10 +486,33 @@ impl Engine {
         if zips.is_empty() && taken {
             return;
         }
+        let (worn, put) = (self.worn_with_elastic(), !zips.is_empty());
         for (of, closure) in zips {
             self.write_closure(of, Some(closure), gesture);
         }
+        if worn && put {
+            self.watch_zip(curve, gesture);
+        }
         self.end_gesture(gesture);
+    }
+
+    /// The zips the check asks for, if one is on `curve`, with their lines: none otherwise.
+    pub(super) fn zips_of_remedy(&mut self, curve: CurveId, fly: bool) -> Vec<(CurveId, Closure)> {
+        let Some(remedy) = self.remedy_zip(curve) else {
+            return Vec::new();
+        };
+        let parts = remedy.parts.into_iter().flatten().flatten();
+        let zips = parts.map(|part| {
+            let zip = Closure {
+                from: part.from,
+                mm: part.mm,
+                kind: ClosureKind::Zip,
+            };
+            let of = part.curve;
+            let fly = fly && of == curve || self.has_fly(of) || self.zip_makes_fly(of);
+            (of, if fly { zip.covered() } else { zip })
+        });
+        zips.collect()
     }
 
     /// The zips a tap puts, with their lines; `None` if `curve` is no seam, none where it holds none.
@@ -499,19 +522,9 @@ impl Engine {
         fly: bool,
     ) -> Option<Vec<(CurveId, Closure)>> {
         // On as many lines as it takes; also on one that has a zip too short.
-        if let Some(remedy) = self.remedy_zip(curve) {
-            let parts = remedy.parts.into_iter().flatten().flatten();
-            let zips = parts.map(|part| {
-                let zip = Closure {
-                    from: part.from,
-                    mm: part.mm,
-                    kind: ClosureKind::Zip,
-                };
-                let of = part.curve;
-                let fly = fly && of == curve || self.has_fly(of) || self.zip_makes_fly(of);
-                (of, if fly { zip.covered() } else { zip })
-            });
-            return Some(zips.collect());
+        let remedy = self.zips_of_remedy(curve, fly);
+        if !remedy.is_empty() {
+            return Some(remedy);
         }
         // The zip promised does not hold: no other in its place.
         if self.doc.edges.closures().get(curve).is_some() || self.is_remedy(curve) {
@@ -567,21 +580,22 @@ impl Engine {
 
     /// Takes the zip of `curve` away with those it goes on into, in the step of `gesture`.
     pub(super) fn take_zip(&mut self, curve: CurveId, gesture: GestureId) {
-        let set = self.scene.pattern.closures().closures.iter();
-        let own = set.clone().find(|c| c.curve == curve).copied();
-        let of_zip: Vec<CurveId> = set
-            .filter(|c| {
-                own.is_some_and(|o| {
-                    o.problem.is_none() && c.problem.is_none() && c.group == o.group
-                })
-            })
-            .map(|c| c.curve)
-            .filter(|&c| c != curve)
-            .chain([curve])
-            .collect();
-        for curve in of_zip {
+        for curve in self.lines_of_zip(curve) {
             self.write_closure(curve, None, gesture);
         }
+    }
+
+    /// The lines the zip of `curve` goes along, that last.
+    pub(super) fn lines_of_zip(&self, curve: CurveId) -> Vec<CurveId> {
+        let set = self.scene.pattern.closures().closures.iter();
+        let own = set.clone().find(|c| c.curve == curve).copied();
+        set.filter(|c| {
+            own.is_some_and(|o| o.problem.is_none() && c.problem.is_none() && c.group == o.group)
+        })
+        .map(|c| c.curve)
+        .filter(|&c| c != curve)
+        .chain([curve])
+        .collect()
     }
 
     pub(super) fn write_closure(
@@ -657,7 +671,9 @@ impl Engine {
             fly: self.zip_makes_fly(curve).then_some(true),
             opens: None,
         };
-        if let Some(zip) = self.remedy_zip(curve) {
+        if self.zip_refused(curve) {
+            chip.problem = Some(ClosureProblem::ShutOut);
+        } else if let Some(zip) = self.remedy_zip(curve) {
             (chip.label_cm, chip.whole, chip.place) = (zip.label_cm, zip.whole, zip.place);
         } else if self.is_remedy(curve) {
             return None;

@@ -18,9 +18,9 @@ use cpu_common::{Diagonals, Sheet, TRIAL_CLOTH, buffers};
 use glam::{DVec2, DVec3, Vec3};
 use mou_sim::cpu::{
     BAND_CLOTH_MM, BAND_JUMP, Band, CLOTH_THICKNESS_MM, Cloth, ClothBuffers, ClothError, Collider,
-    Fabric, Link, SKIN_PASSES, Settings, SphereCollider, State, StrainScheme, Tuning, Uniforms,
-    band_areas, bands, bend, collide, inv_area_with, links, predict, step, strain_colored,
-    strain_jacobi, substep, substep_tuned, velocity,
+    FOLD_GROWTH, Fabric, Link, SKIN_PASSES, Settings, SphereCollider, State, StrainScheme, Tuning,
+    Uniforms, band_areas, bands, bend, collide, inv_area_with, links, predict, step,
+    strain_colored, strain_jacobi, substep, substep_tuned, velocity,
 };
 use proptest::prelude::*;
 
@@ -915,15 +915,23 @@ const BEFORE_T13A: [(StrainScheme, u32, u64); 4] = [
 /// One step of the solver with one pass of the skin in a substep, as it was until the
 /// crease of the armpit (`cpu::collide`, "A crease narrower than the cloth"): the passes of
 /// `cpu::substep` in its order, `collide` once and not [`SKIN_PASSES`] times.
+///
+/// And with the bending of before the folds were pushed open (`cpu::fold`): pulled over the
+/// ball by two corners the sheet folds past 105°, and a cloth that is not whole yet
+/// ([`FOLD_GROWTH`]) is bent by the quadratic term alone. Only `bend` is told so.
 fn step_one_skin_pass(state: &mut State, cloth: &Cloth<'_>, settings: &Settings) {
     let u = Uniforms::new(&TRIAL_CLOTH, settings);
+    let not_whole = Uniforms {
+        growth: 0.5 * FOLD_GROWTH,
+        ..u
+    };
     for _ in 0..settings.substeps {
         predict(state, &u);
         match settings.scheme {
             StrainScheme::Colored => strain_colored(state, cloth, &u),
             StrainScheme::Jacobi => strain_jacobi(state, cloth, &u),
         }
-        bend(state, cloth, &u);
+        bend(state, cloth, &not_whole);
         links(state, cloth, &u);
         bands(state, cloth, &u);
         collide(state, &BALL, &u);

@@ -255,8 +255,8 @@ test('on the skirt a tap selects an edge, and its margin is dragged from 10 to 1
   // A tap on the line selects the edge and writes its length and margin in the row over the table.
   await page.mouse.click(mid.x, mid.y);
   await expect.poll(async () => (await state(page)).interaction.selection).toMatchObject({ type: 'edge', piece: 0, curve: 4 });
-  await expect(page.getByTestId('edge-readout')).toContainText('margine 10 mm');
-  await expect(page.getByTestId('edge-readout')).toContainText('mm');
+  await expect(page.getByTestId('edge-readout')).toContainText('margine 1 cm');
+  await expect(page.getByTestId('edge-readout')).toContainText('cm');
   expect(await allowance(page, 0, side)).toBe(10);
 
   // Which side of the line is the band: the one where a press lands on a margin.
@@ -289,7 +289,7 @@ test('on the skirt a tap selects an edge, and its margin is dragged from 10 to 1
   await frames(page, 3);
   await expect(page.getByTestId('drag-readout')).toHaveCount(0);
   expect(await allowance(page, 0, side)).toBe(15);
-  await expect(page.getByTestId('edge-readout')).toContainText('margine 15 mm');
+  await expect(page.getByTestId('edge-readout')).toContainText('margine 1,5 cm');
   // The cut line of the front follows the margin (M2-T25).
   expect(await cutOf(page, 0)).not.toEqual(cutBefore);
 
@@ -321,7 +321,7 @@ test('on the skirt the hem is dragged down in steps of 5 mm from +400 to +440 mm
   await frames(page, 3);
   expect(await dropOf(page, 0, hem)).toBe(440);
   await expect.poll(async () => (await state(page)).interaction.selection).toMatchObject({ type: 'edge', piece: 0, curve: 1 });
-  await expect(page.getByTestId('edge-readout')).toContainText('allungato di 440 mm');
+  await expect(page.getByTestId('edge-readout')).toContainText('allungato di 44 cm');
   await page.getByTestId('undo').click();
   await expect.poll(() => dropOf(page, 0, hem)).toBe(400);
   expect(errors).toEqual([]);

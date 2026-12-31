@@ -1,7 +1,7 @@
 import type { FlyPath } from './flyLogic';
 import type { LapPath } from './lapLogic';
 import { memo, type CSSProperties } from 'react';
-import { isWarning, waveData, type PiecePath, type SpreadHandle } from './patternLogic';
+import { hemGripAt, isWarning, waveData, type PiecePath, type ScreenRect, type SpreadHandle } from './patternLogic';
 import type { SlitGrip } from './slitLogic';
 import type { ZipSlider, ZipStretch } from './zipLogic';
 
@@ -171,13 +171,13 @@ export const PatternPiece = memo(function PatternPiece({
  * The handle on the hem: a small round grip just outside the hem line, with a chevron down, that
  * says this edge can be dragged down to lengthen it. It keeps its size on screen at any zoom
  * (`scale` is the zoom of the table) and is part of the hem for `hitOf`. `guided` lights it while the
- * guide asks for the hem.
+ * guide asks for the hem. `names`: where the names of the pieces are on screen, which it does not cover.
  */
-export function HemHandle({ piece, scale, label, guided = false }: { piece: PiecePath; scale: number; label: string; guided?: boolean }) {
+export function HemHandle({ piece, scale, label, guided = false, names = [] }: { piece: PiecePath; scale: number; label: string; guided?: boolean; names?: readonly ScreenRect[] }) {
   const hem = piece.hem === null ? undefined : piece.edges[piece.hem];
-  if (hem === undefined) return null;
-  const x = piece.atMm[0] + hem.mid[0] - hem.inward[0] * (22 / scale);
-  const y = piece.atMm[1] + hem.mid[1] - hem.inward[1] * (22 / scale);
+  const at = hemGripAt(piece, scale, names);
+  if (hem === undefined || at === null) return null;
+  const [x, y] = at;
   return (
     <g
       className="pt-handle"

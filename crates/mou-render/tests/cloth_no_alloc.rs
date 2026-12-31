@@ -12,15 +12,15 @@
 //! Without a GPU adapter it prints a warning and passes, unless `MOU_REQUIRE_GPU=1` is set.
 #![cfg(not(target_arch = "wasm32"))]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use glam::{Vec3, Vec3A};
 use mou_render::wgpu;
 use mou_render::{
     BodyBuffers, ClothBuffers, ClothRest, FrameCx, FrameInput, Gpu, GpuError, GpuRequest,
     GpuTimers, OffscreenTarget, PhysicalSize, Renderer, WgpuRenderer,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -120,7 +120,10 @@ fn frames(gpu: &Gpu, renderer: &mut WgpuRenderer, target: &OffscreenTarget) -> u
         .sum()
 }
 
-#[test]
+fn main() {
+    alone::run(the_cloth_allocates_only_what_wgpu_takes_for_its_commands);
+}
+
 fn the_cloth_allocates_only_what_wgpu_takes_for_its_commands() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let Some(gpu) = gpu_or_skip() else {

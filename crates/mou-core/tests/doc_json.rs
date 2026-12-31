@@ -59,7 +59,12 @@ fn every_golden_document_keeps_its_bytes() {
         let shirt = path.parent().is_some_and(|p| p.ends_with("camicia"));
         assert_eq!(doc.edges.bands().collars().count(), usize::from(shirt));
         assert_eq!(doc.edges.bands().cuffs().count(), usize::from(shirt));
-        assert_eq!(text.contains("bands"), fly || shirt, "{name}");
+        let elastic = path.parent().is_some_and(|p| {
+            let dir = p.file_name().unwrap_or_default();
+            dir == "gonna-elastico" || dir == "pantaloni-elastico"
+        });
+        assert_eq!(doc.edges.bands().elastics().count(), usize::from(elastic));
+        assert_eq!(text.contains("bands"), fly || shirt || elastic, "{name}");
         flies += count;
         let flounce = path.parent().is_some_and(|p| {
             let dir = p.file_name().unwrap_or_default();

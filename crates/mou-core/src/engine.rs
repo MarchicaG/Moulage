@@ -49,6 +49,7 @@
 mod buttons;
 mod collar;
 mod cuff;
+mod elastic;
 mod flounce;
 mod fly;
 mod garment;
@@ -228,6 +229,8 @@ pub struct Engine {
     losses: losses::LossState,
     /// The step of the last line edit, until what it cut off a piece is a piece (`engine::halves`).
     line_step: Option<u32>,
+    /// The same of the last edit of the body, if no line was moved since.
+    body_step: Option<u32>,
     /// The pieces made of what a line cut off, each with the document it is of.
     halves: halves::Halves,
     /// The end of a slit the table drags, and what the chip "Spacco" was last made for (M8).
@@ -242,6 +245,9 @@ pub struct Engine {
     /// The ends of the sleeves with a cuff, and what the chip of the cuff was last made for (M10).
     cuffs: cuff::CuffLines,
     cuff_chip_for: Option<zip::ChipKey>,
+    /// The elastic just put, and what its chip was last made for (M11).
+    elastic: elastic::ElasticTap,
+    elastic_chip_for: Option<zip::ChipKey>,
     /// The line whose collar the last tap could not button, and the state of the document it is so in
     /// ([`History::step`]).
     collar_refused: Option<collar::Refused>,
@@ -436,6 +442,7 @@ impl Engine {
             buttons_step: None,
             losses: losses::LossState::default(),
             line_step: None,
+            body_step: None,
             halves: halves::Halves::default(),
             slit: slit::SlitDrag::default(),
             slit_chip_for: None,
@@ -444,6 +451,8 @@ impl Engine {
             collar_chip_for: None,
             cuffs: cuff::CuffLines::default(),
             cuff_chip_for: None,
+            elastic: elastic::ElasticTap::default(),
+            elastic_chip_for: None,
             collar_refused: None,
             hems_to_tell: false,
             cuff_step: None,
@@ -541,8 +550,13 @@ impl Engine {
         // Taking the queue out keeps its capacity: no allocation when it is put back.
         let mut queue = std::mem::take(&mut self.queue);
         for cmd in queue.drain(..) {
-            if self.line_step.is_some() && halves::after_the_line(&cmd) {
+            if (self.line_step.is_some() || self.body_step.is_some())
+                && halves::after_the_line(&cmd)
+            {
                 self.settle_lines();
+            }
+            if self.waits_for_elastic(&cmd) {
+                self.settle_elastic();
             }
             self.execute(cmd);
         }
@@ -633,6 +647,10 @@ impl Engine {
             }
         }
         self.refresh_piece_views(dirty, pieces, curves_changed, copies);
+        let sides = [Dirty::LINES, Dirty::PIECES, Dirty::SYMMETRY];
+        if curves_changed || sides.into_iter().any(|d| dirty.contains(d)) {
+            self.refresh_right_half();
+        }
         if self.interaction.mode == Mode::Pieces && self.piece_hover.is_some() {
             // An undo, a redo or a new cut may have changed what is under the pointer.
             self.interaction.hover = self.piece_hover_kind();
@@ -644,20 +662,17 @@ impl Engine {
             self.print_stale = true;
         }
         self.print_stale |= !dirty.is_empty();
-        if self.hems_to_tell && self.scene.pattern.settled() {
-            self.hems_to_tell = false;
-            if self.scene.pattern.widens_hems() {
-                self.events.push(Event::HemsWidened {});
-            }
-        }
-        let closed = self.close_beside_buttons() || self.take_back_cuff();
+        self.tell_hems();
+        let closed =
+            self.close_beside_buttons() || self.take_back_cuff() || self.take_back_elastic();
         self.refresh_zip_chip();
         self.refresh_slit_chip();
         self.refresh_pocket_chip();
         self.refresh_flounce_chip();
         self.refresh_collar_chip();
         self.refresh_cuff_chip();
-        self.refresh_losses();
+        self.refresh_elastic_chip();
+        self.refresh_losses(settle);
         self.update_drape(settle);
         // A change of the lines reaches the paths: `curves_changed` says it when they move.
         self.update_guide(curves_changed);
@@ -676,6 +691,17 @@ impl Engine {
             // at once.
             self.graph_dirty |= std::mem::take(&mut self.pending_dirty);
             self.update_graph();
+        }
+    }
+
+    /// Says once that the hems were widened, when the table is computed (part of
+    /// [`Engine::update_graph`]).
+    fn tell_hems(&mut self) {
+        if self.hems_to_tell && self.scene.pattern.settled() {
+            self.hems_to_tell = false;
+            if self.scene.pattern.widens_hems() {
+                self.events.push(Event::HemsWidened {});
+            }
         }
     }
 
@@ -1598,6 +1624,7 @@ impl Engine {
         self.process();
         while self.curves_pending() > 0
             || self.pattern_pending() > 0
+            || self.losses_pending()
             || self.drape_pending()
             || self.sizes.running()
             || self.sketch.running()
@@ -1622,6 +1649,12 @@ impl Engine {
     /// == 0 && pattern_pending() == 0` after a frame means everything shown is done.
     pub fn pattern_pending(&self) -> u32 {
         self.scene.pattern.pending()
+    }
+
+    /// What the taps offered would take away is not all known yet: a piece is being laid as one of them
+    /// would have it, a slice at each frame.
+    pub fn losses_pending(&self) -> bool {
+        self.losses.pending()
     }
 
     /// Tells the engine that the GPU cannot run the simulation (D74): the device lacks a limit
@@ -1910,8 +1943,10 @@ impl Engine {
             | Command::SetSlit { .. }
             | Command::SetFlounce { .. }
             | Command::SetCollar { .. }
+            | Command::SetBias { .. }
             | Command::SetFrontZip { .. }
-            | Command::SetCuff { .. }) => self.set_opening(&cmd),
+            | Command::SetCuff { .. }
+            | Command::SetElastic { .. }) => self.set_opening(&cmd),
             Command::SetPocket { curve, on, gesture } => self.set_pocket(curve, on, gesture),
             Command::SetButtons { curve, mm, gesture } => self.set_buttons(curve, mm, gesture),
             Command::DeleteSelection { gesture } => self.delete_selection(gesture),
@@ -2203,10 +2238,11 @@ impl Engine {
         if self.doc.symmetry {
             return false;
         }
-        let Some(detail) = self.right_side() else {
+        self.sync_scene();
+        let Some((what, id)) = self.right_side() else {
             return false;
         };
-        self.reject(RejectReason::RightSide, detail);
+        self.reject(RejectReason::RightSide, format!("{what} {id} on the right"));
         true
     }
 
@@ -2236,7 +2272,10 @@ impl Engine {
                 .history
                 .apply_labeled(&mut self.doc, edit, Some(gesture), label)
             {
-                Ok(dirty) => self.changed(dirty),
+                Ok(dirty) => {
+                    self.note_lines(false, dirty);
+                    self.changed(dirty);
+                }
                 Err(err) => self.reject(err.into(), format!("{err}: size {size}")),
             }
         }
@@ -2620,11 +2659,13 @@ impl Engine {
             return tap;
         };
         let edges = &self.doc.edges;
-        if !hem || edges.gathered(edge) {
+        // An elastic opens it already: the finger goes on from there, not from the line as traced.
+        let elastic = self.scene.pattern.elastic_ratio(edge);
+        if !hem || elastic.is_some() || edges.gathered(edge) {
             return TableDrag::Spread {
                 gesture,
                 edge,
-                from: edges.spread(edge),
+                from: edges.spread(edge).max(elastic.unwrap_or(1.0)),
                 base_mm,
                 start: at,
                 dir,
@@ -2707,7 +2748,9 @@ impl Engine {
         let mut failed = None;
         let fan = hem
             && self.doc.edges.fan(edge.curve).is_some()
-            && (ratio.is_none() || !self.doc.edges.gathered(edge));
+            && (ratio.is_none()
+                || !(self.doc.edges.gathered(edge)
+                    || self.scene.pattern.elastic_ratio(edge).is_some()));
         let close = fan.then_some(Edit::SetHemFan {
             curve: edge.curve,
             deg: None,
@@ -3950,8 +3993,10 @@ const fn moves_history(cmd: &Command) -> bool {
             | Command::SetSlit { .. }
             | Command::SetFlounce { .. }
             | Command::SetCollar { .. }
+            | Command::SetBias { .. }
             | Command::SetFrontZip { .. }
             | Command::SetCuff { .. }
+            | Command::SetElastic { .. }
             | Command::SetPocket { .. }
             | Command::SetButtons { .. }
             | Command::SetMode { .. }
@@ -4661,6 +4706,7 @@ mod tests {
             if k == 0 {
                 // A node on the left: on.
                 assert!(engine.document().symmetry);
+                assert!(!engine.lines_view().right_half);
                 assert_eq!(u.events, []);
                 engine.submit(Command::Undo {});
                 engine.process();
@@ -4668,6 +4714,7 @@ mod tests {
             } else {
                 assert!(u.events.iter().any(rejected(RejectReason::RightSide)));
                 assert_eq!(engine.document(), &doc);
+                assert!(engine.lines_view().right_half);
                 assert_eq!(engine.history().undo_steps(), steps);
             }
         }

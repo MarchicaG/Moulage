@@ -151,9 +151,10 @@ one, so two people do not do the same work.
    Start from: `scripts/checks/test.mjs`, `crates/mou-sim/tests/gpu_common/mod.rs`.
 6. **Run the benchmarks on your machine.** There is one baseline, for one laptop. Report which
    budgets hold on yours. Start from: `benches/baselines/README.md`.
-7. **An example keeps its name.** Open "Shirt" and save: the file is `project.mou.json` and the PDF
-   `pattern-42-a4.pdf`. The name in the menu could be proposed for both.
-   Start from: `apps/web/src/ui/ExampleButtons.tsx`, `apps/web/src/ui/fileLogic.ts`.
+7. **An example opened from a link keeps its name.** Opened from the menu, "Shirt" is saved as
+   `shirt.mou.json`; opened with `?example=camicia` in the address it is still `project.mou.json`.
+   Two end-to-end tests expect the old name. Start from: `apps/web/src/main.tsx`,
+   `apps/web/src/ui/garmentName.ts`, `apps/web/e2e/file.spec.ts`.
 8. **Measure a real fabric.** The five fabrics are presets marked "Not measured"; canvas and wool
    fall almost alike. A cantilever bending test with a ruler is enough for a first number.
    Start from: `crates/mou-sim/src/fabric.rs`.

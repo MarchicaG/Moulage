@@ -86,7 +86,7 @@ export function sampleShirt(): ReturnType<typeof sampleTable> {
         { kind: 'hem', label: 0, count: 0 },
       ],
       // The borders are told, so the core says which lines can have what.
-      entry: { verdict: 'yes', silence: null, way: null, side: null, at: null, needMm: 0, haveMm: 0, shoulders: false, ring: [], sectionY: null, oneShoulder: false, remedy: null, also: null, widen: [], widenZips: 0 },
+      entry: { verdict: 'yes', silence: null, way: null, side: null, at: null, needMm: 0, haveMm: 0, shoulders: false, ring: [], sectionY: null, opened: true, oneShoulder: false, remedy: null, also: null, widen: [], widenZips: 0 },
       faceable: [0],
     },
     geometry,

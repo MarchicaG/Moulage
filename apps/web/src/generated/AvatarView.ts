@@ -47,8 +47,8 @@ easeReaches: [boolean, boolean, boolean],
  */
 waistHeld: boolean, 
 /**
- * The same at the bust, for a garment without straps (D193): there is none there. With
- * garments apart both can be: a skirt under a top without straps (D200).
+ * The same at the bust, for a garment without straps (D193) or over one shoulder: there is
+ * none there. With garments apart both can be: a skirt under a top without straps (D200).
  */
 bustHeld: boolean, 
 /**

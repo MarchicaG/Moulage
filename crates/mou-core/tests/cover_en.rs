@@ -82,7 +82,27 @@ const HOW: [&str; 16] = [
     ". Join the two short ends of the strip into a ring, ",
 ];
 
-const GARMENTS: [Garment; 19] = [
+const GARMENTS: [Garment; 21] = [
+    Garment {
+        name: "gonna-elastico",
+        pieces: &[
+            "Piece 1: cut 1 on the fold",
+            "Piece 2: cut 1 pair (2 mirrored)",
+            "Casing: cut 1 ",
+        ],
+        fabric: "1.6 m",
+        steps: "1. Sew A to A. 2. Join the two halves: sew B to B. 3. Close the casing into a ring: ",
+        seams: &["Casing to Piece 1 and Piece 2: 1055.6 mm"],
+    },
+    Garment {
+        name: "pantaloni-elastico",
+        pieces: &["[Davanti]: cut 1 pair (2 mirrored)", "Casing: cut 1 "],
+        fabric: "2.3 m",
+        steps: "1. Sew dart E. 2. Sew B to B. 3. Sew C to C. 4. Sew D to D. 5. Join the two halves: \
+                sew A to A. 6. Join the two halves: sew F to F. 7. Join the two halves: sew G to G. \
+                8. Close the casing into a ring: ",
+        seams: &["Casing to [Davanti] and [Dietro]: 1054.4 mm"],
+    },
     Garment {
         name: "gonna-volant",
         pieces: &["Piece 1: cut 1 on the fold", "Flounce 3 of 3: cut 1"],
@@ -250,7 +270,7 @@ const GARMENTS: [Garment; 19] = [
         fabric: "1.6 m",
         steps: "1. Sew darts A, B, C, D, J and K. 2. Sew E to E. 3. Sew F to F and G to G. 4. Sew H \
                 to H and I to I. 5. Sew R to R. 6. Sew S to S. 7. Sew L to L and M to M. 8. Sew N to N. 9. Sew O to O, P to P and Q to Q. 10. Finish the top edge and the armhole with the bias strips. 11. Sew the hem.",
-        seams: &["[Dietro] with [Davanti]: 93.1 and 93.1 mm"],
+        seams: &["[Dietro] with [Davanti]: 91.1 and 91.1 mm"],
     },
     Garment {
         name: "abito-chemisier",

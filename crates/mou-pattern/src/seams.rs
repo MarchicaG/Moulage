@@ -623,6 +623,13 @@ struct EndsOn {
     crosses: bool,
 }
 
+/// How far from straight an edge of the centre is, mm, that goes under the crotch: that of a bodice
+/// or of a skirt bends by a few.
+const CROTCH_BEND_MM: f64 = 15.0;
+
+/// The steps sewn, and those still to sew.
+type Sewn<'a> = (&'a [SeamStep], &'a [SeamStep]);
+
 /// The seams and notches of a garment. See the [module docs](self).
 ///
 /// Reused from one call of [`seams`] to the next: it holds its own work
@@ -653,6 +660,8 @@ pub struct SeamTable {
     central: Vec<bool>,
     /// The runs that are sewn before a line they end on or cross.
     ends_on: Vec<EndsOn>,
+    /// The other way round of those that cross: the runs of the line, and the line that crosses it.
+    crossed: Vec<EndsOn>,
     /// Work: the seams that meet at a point.
     around: Vec<u32>,
 }
@@ -676,6 +685,7 @@ impl SeamTable {
         self.wedges.clear();
         self.central.clear();
         self.ends_on.clear();
+        self.crossed.clear();
     }
 
     /// The same seams of the pieces turned ([`crate::turn`]); `moved` is told, for each piece with
@@ -882,6 +892,7 @@ impl SeamTable {
     fn find_ends(&mut self) {
         let mut around = std::mem::take(&mut self.around);
         let mut ends_on = std::mem::take(&mut self.ends_on);
+        let mut crossed = std::mem::take(&mut self.crossed);
         for piece in 0..small(self.edge_first.len().saturating_sub(1)) {
             let [first, end] = [0, 1].map(|k| self.edge_first[piece as usize + k]);
             for edge in 0..end - first {
@@ -921,18 +932,82 @@ impl SeamTable {
                                 Some(other) => other.crosses &= end.crosses,
                                 None => ends_on.push(end),
                             }
+                            let back = EndsOn {
+                                run: self.seams[b as usize].run,
+                                on: curve(a),
+                                crosses: true,
+                            };
+                            if goes_on(a) && !crossed.contains(&back) {
+                                crossed.push(back);
+                            }
                         }
                     }
                 }
             }
         }
         self.ends_on = ends_on;
+        self.crossed = crossed;
         self.around = around;
     }
 
-    /// Whether `step` is sewn before `line`, a line it ends on or crosses.
-    fn is_before(&self, step: &SeamStep, line: &SeamStep) -> bool {
-        self.end_of(step, line).is_some()
+    /// Whether `step` is sewn before `line`, a line it ends on or crosses, once the steps `done` are.
+    /// Of two that cross, the one a ring made begin first is whole before the other.
+    fn is_before(&self, (done, rest): Sewn<'_>, step: &SeamStep, line: &SeamStep) -> bool {
+        if let Some(end) = self.end_of(step, line) {
+            return !(end.crosses && self.begun(done, rest, line, step));
+        }
+        let of = |s: &SeamStep| self.seams.get(s.seams.start as usize);
+        let (Some(own), Some(other)) = (of(step), of(line)) else {
+            return false;
+        };
+        let mut back = self.crossed.iter();
+        back.any(|b| (b.run, b.on) == (own.run, other.curve)) && self.begun(done, rest, step, line)
+    }
+
+    /// Whether some of the line of `line` is sewn, while a seam of the line of `over` that crosses it, and
+    /// comes first by the rule, is not.
+    fn begun(
+        &self,
+        done: &[SeamStep],
+        rest: &[SeamStep],
+        line: &SeamStep,
+        over: &SeamStep,
+    ) -> bool {
+        let of = |s: &SeamStep| self.seams.get(s.seams.start as usize);
+        let (Some(line), Some(over)) = (of(line), of(over)) else {
+            return false;
+        };
+        let crosses = |s: &Seam| {
+            let mut ends = self.ends_on.iter().filter(|end| end.crosses);
+            ends.any(|end| (end.run, end.on) == (s.run, line.curve))
+        };
+        let back = |s: &Seam| {
+            let mut back = self.crossed.iter();
+            s.curve == line.curve && back.any(|b| (b.run, b.on) == (s.run, over.curve))
+        };
+        done.iter().filter_map(of).any(back)
+            && rest
+                .iter()
+                .filter_map(of)
+                .any(|s| s.curve == over.curve && crosses(s))
+    }
+
+    /// The line of the centre that goes under the crotch, by its curve: from the front waist to the
+    /// back, where it meets the centre back. `piece`: the outline of a piece.
+    pub fn crotch_line<'a>(&self, piece: impl Fn(u32) -> Option<&'a PatternPiece>) -> Option<u32> {
+        let bent = |side: &SeamSide| {
+            let piece = piece(side.piece)?;
+            piece.edges.get(side.edge as usize)?;
+            let line = piece.edge_points(side.edge as usize);
+            let (from, to) = (*line.first()?, *line.last()?);
+            let along = (to - from).try_normalize()?;
+            let off = line.iter().map(|&p| along.perp_dot(p - from).abs());
+            Some(off.fold(0.0, f64::max) > CROTCH_BEND_MM)
+        };
+        let mut twins = self.seams.iter().filter(|s| s.sides[1].twin);
+        twins
+            .find(|s| bent(&s.sides[0]) == Some(true))
+            .map(|s| s.curve)
     }
 
     /// Whether `step` stops at `line`, and is sewn into it: once `line` is sewn
@@ -951,21 +1026,42 @@ impl SeamTable {
             .copied()
     }
 
+    /// Whether `step` meets `line`, a line of another curve, where one goes on past the other.
+    fn crosses(&self, step: &SeamStep, line: &SeamStep) -> bool {
+        let of = |s: &SeamStep| self.seams.get(s.seams.start as usize);
+        let (Some(step), Some(line)) = (of(step), of(line)) else {
+            return false;
+        };
+        let ends = self.ends_on.iter().filter(|end| end.crosses);
+        let mut met = ends.chain(&self.crossed);
+        met.any(|end| (end.run, end.on) == (step.run, line.curve))
+    }
+
+    /// Whether `line` comes in the middle of a line that crosses it: some of that is sewn, by `done`,
+    /// and `other` is not.
+    fn splits(&self, done: &[SeamStep], other: &SeamStep, line: &SeamStep) -> bool {
+        let curve = |s: &SeamStep| self.seams.get(s.seams.start as usize).map(|s| s.curve);
+        let same = |s: &&SeamStep| curve(s) == curve(other);
+        self.crosses(other, line) && done.iter().filter(same).any(|s| self.crosses(s, line))
+    }
+
     /// Which of `rest`, steps that all wait for another of them, is sewn next.
     /// From the first, from each to one it waits for, the way comes to a ring:
     /// one of the ring, the first of those that wait for fewest seams that end
     /// on them. A seam sewn before one that only crosses it is sewn as well the
-    /// other way round; one that ends on it is then sewn into it.
-    fn out_of_ring(&self, rest: &[SeamStep]) -> usize {
+    /// other way round; one that ends on it is then sewn into it. Before all, one that does not come in the
+    /// middle of a line that crosses it: neither would be whole before the other.
+    fn out_of_ring(&self, done: &[SeamStep], rest: &[SeamStep]) -> usize {
         let waits_for = |k: usize| {
             let mut others = rest.iter();
             others
-                .position(|o| self.is_before(o, &rest[k]))
+                .position(|o| self.is_before((done, rest), o, &rest[k]))
                 .unwrap_or(k)
         };
         let ends = |k: usize| {
             let met = rest.iter().filter_map(|o| self.end_of(o, &rest[k]));
-            met.filter(|end| !end.crosses).count()
+            let into = met.filter(|end| !end.crosses).count();
+            (rest.iter().any(|o| self.splits(done, o, &rest[k])), into)
         };
         let on_ring = (0..rest.len()).fold(0, |k, _| waits_for(k));
         let mut best = (ends(on_ring), on_ring);
@@ -1061,7 +1157,8 @@ impl SeamStep {
 ///    those of the skirt, then the waist all round, then the centre back that
 ///    crosses it. Of two that cross, a sleeve is set in after the other, which
 ///    is part of the sleeve and of the armhole. Lines that all the same wait
-///    for each other in a ring are begun where one only crosses the next;
+///    for each other in a ring are begun where one only crosses the next, and that line is then
+///    whole before the one it crosses;
 /// 7. the hem, if `hem` says the garment has one ([`StepKind::Hem`]): the
 ///    hem is a free edge, so the table does not know it.
 ///
@@ -1104,10 +1201,13 @@ pub fn sewing_order(table: &SeamTable, hem: bool, out: &mut Vec<SeamStep>) {
         (last, step.round, step.seams.start)
     });
     for k in 0..out.len() {
-        let rest = &out[k..];
-        let free = |s: &SeamStep| !rest.iter().any(|o| table.is_before(o, s));
+        let (done, rest) = out.split_at(k);
+        let free = |s: &SeamStep| {
+            let mut others = rest.iter();
+            !others.any(|o| table.is_before((done, rest), o, s))
+        };
         let next = rest.iter().position(free);
-        let next = next.unwrap_or_else(|| table.out_of_ring(rest));
+        let next = next.unwrap_or_else(|| table.out_of_ring(done, rest));
         out[k..=k + next].rotate_right(1);
     }
     if hem {
@@ -1116,6 +1216,40 @@ pub fn sewing_order(table: &SeamTable, hem: bool, out: &mut Vec<SeamStep>) {
             seams: 0..0,
             round: false,
         });
+    }
+}
+
+/// Puts the seams `caught`, by their label, after the others of `steps` ([`sewing_order`]), before the
+/// hem: they take the end of a row of buttons, whose two sides are finished by then. With them wait
+/// those that cannot be sewn before: the line that one of them stops at, as an armhole at the side of
+/// the bodice, one that would else come in the middle of the line of one of them, and the curve `crotch` between the legs ([`SeamTable::crotch_line`]), which are tubes by
+/// then. The one rule for the PDF and the table.
+pub fn sew_last(
+    table: &SeamTable,
+    caught: impl Fn(u32) -> bool,
+    crotch: Option<u32>,
+    steps: &mut [SeamStep],
+) {
+    let is_caught = |s: &SeamStep| {
+        let mut own = s.seams.clone().filter_map(|n| table.seams.get(n as usize));
+        own.any(|s| s.kind == SeamKind::Join && caught(s.label))
+    };
+    let between_legs = |s: &SeamStep| {
+        let seam = table.seams.get(s.seams.start as usize);
+        s.kind == StepKind::Close && crotch.is_some() && seam.map(|s| s.curve) == crotch
+    };
+    let hem = steps.iter().position(|s| s.kind == StepKind::Hem);
+    let end = hem.unwrap_or(steps.len());
+    // What waits comes after what it waits for: `steps[now..k]` are all that is late before `k`.
+    let mut now = 0;
+    for k in 0..end {
+        let (step, done, late) = (&steps[k], &steps[..now], &steps[now..k]);
+        let after = |s: &SeamStep| table.stops_at(s, step) || table.splits(done, s, step);
+        let waits = !late.is_empty() && between_legs(step) || late.iter().any(after);
+        if !(waits || is_caught(step)) {
+            steps[now..=k].rotate_right(1);
+            now += 1;
+        }
     }
 }
 
@@ -2019,6 +2153,37 @@ mod tests {
         let plain = [10, 20, 21, 11].map(|line| (line, false));
         let round = [1, 2, 3].map(|line| (line, true));
         assert_eq!(order(&table), [&plain[..], &round[..]].concat());
+    }
+
+    /// The side takes the end of the buttons: the armhole it stops at waits with it, in its order, and the
+    /// seams of the sleeve do not; the hem stays last. Without buttons nothing moves.
+    #[test]
+    fn what_a_seam_sewn_last_stops_at_waits_with_it() {
+        let mut table = body_and_sleeve([11, 11]);
+        table.find_ends();
+        let last = |caught: Option<u32>, crotch: Option<u32>, close: Option<u32>| {
+            let mut steps = Vec::new();
+            sewing_order(&table, true, &mut steps);
+            let arc = |s: &SeamStep| Some(table.seams.get(s.seams.start as usize)?.arc);
+            for step in steps.iter_mut().filter(|s| s.kind != StepKind::Hem) {
+                if arc(step) == close {
+                    step.kind = StepKind::Close;
+                }
+            }
+            let is = |label: u32| Some(table.seams[label as usize].arc) == caught;
+            sew_last(&table, is, crotch, &mut steps);
+            assert_eq!(steps.pop().expect("the hem").kind, StepKind::Hem);
+            steps.iter().filter_map(arc).collect::<Vec<_>>()
+        };
+        assert_eq!(last(None, None, None), [10, 11, 20, 21, 1, 2, 3]);
+        assert_eq!(last(Some(11), None, None), [10, 20, 21, 11, 1, 2, 3]);
+        // The curve between the legs waits for any that is late, and only then.
+        assert_eq!(
+            last(Some(11), Some(21), Some(21)),
+            [10, 20, 11, 21, 1, 2, 3]
+        );
+        assert_eq!(last(Some(3), Some(21), Some(21)), [10, 11, 20, 21, 1, 2, 3]);
+        assert_eq!(last(None, Some(21), Some(21)), [10, 11, 20, 21, 1, 2, 3]);
     }
 
     /// Two tubes that are both off the centre, as a skirt and a bodice: the letters.

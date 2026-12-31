@@ -169,9 +169,9 @@ use criterion::{BenchmarkGroup, Criterion, criterion_group, criterion_main};
 use glam::Vec3A;
 use mou_core::scene::hang::Under;
 use mou_core::{
-    BodyScene, Command, Document, EdgeEnd, EdgeKey, Edit, EditLabel, Engine, GestureId, GuideInput,
-    GuideScene, LandmarkKey, Measurement, Measurements, Mode, Paper, Paths, PatternEdgeKind,
-    PatternTarget, PieceStatus, PointerDevice, PointerPhase,
+    BodyScene, Command, CurveId, Document, EdgeEnd, EdgeKey, Edit, EditLabel, Engine, GestureId,
+    GuideInput, GuideScene, LandmarkKey, Measurement, Measurements, Mode, Paper, Paths,
+    PatternEdgeKind, PatternTarget, PieceStatus, PointerDevice, PointerPhase,
 };
 use mou_math::Ray;
 use mou_mesh::body::{BODY_FEMALE_V1, BodyAsset, HoldAt, SIZES_IT, waist_and_hips};
@@ -1263,6 +1263,100 @@ fn sketch_apply(c: &mut Criterion) {
     group.finish();
 }
 
+/// What the taps of the centre back of the skirt with a flounce, let down, would take away
+/// (`engine::losses`): the updates from the one that selects it to the one that knows, each in ms. The
+/// buttons and the fold lay the piece again.
+fn tap_losses_slices(engine: &mut Engine, slices: &mut Vec<f64>) {
+    engine.submit(Command::Deselect {});
+    settle(engine);
+    let of = |e: &Engine| {
+        let mut pieces = e.scene().pattern.view().pieces.iter();
+        let back = |p: &&mou_core::PatternPieceView| {
+            p.edges.iter().any(|e| e.curve == CurveId::CENTRE_BACK)
+        };
+        pieces.find(back).expect("the back").id
+    };
+    let piece = of(engine);
+    let curve = CurveId::CENTRE_BACK;
+    for phase in [PointerPhase::Down, PointerPhase::Up] {
+        engine.submit(Command::PatternPointer {
+            phase,
+            gesture: GestureId(1),
+            at_mm: [0.0, 0.0],
+            target: PatternTarget::Edge { piece, curve },
+        });
+    }
+    slices.clear();
+    loop {
+        let start = now_ms();
+        engine.process();
+        slices.push(now_ms() - start);
+        let _ = engine.write_update_json();
+        if !engine.losses_pending() {
+            break;
+        }
+    }
+    assert!(slices.len() > 1, "the piece is laid again");
+    assert!(engine.interaction().losses.is_some(), "the flounce goes");
+}
+
+/// `scene/tap_losses`: the longest of those updates once the table on the side is made;
+/// `scene/tap_losses_first`: the same for the first selection, which makes it.
+fn tap_losses(c: &mut Criterion) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/golden/gonna-volant/project.json");
+    let json = std::fs::read_to_string(&path).expect("the skirt with a flounce");
+    let open = || {
+        let mut engine = make_golden::engine_at_golden_size();
+        engine.submit(Command::LoadDocument { json: json.clone() });
+        engine.submit(Command::SetMode {
+            mode: mou_core::Mode::Pattern,
+        });
+        settle(&mut engine);
+        engine.set_clock(Some(now_ms));
+        engine
+    };
+    let mut group = c.benchmark_group("scene");
+    group.sample_size(10);
+    group.warm_up_time(std::time::Duration::from_millis(500));
+    group.measurement_time(std::time::Duration::from_secs(2));
+    let mut slices = Vec::new();
+    let longest = |slices: &[f64]| slices.iter().copied().fold(0.0, f64::max);
+    let mut engine = open();
+    tap_losses_slices(&mut engine, &mut slices);
+    group.bench_function("tap_losses", |b| {
+        b.iter_custom(|iters| {
+            let mut total = 0.0;
+            for _ in 0..iters {
+                tap_losses_slices(&mut engine, &mut slices);
+                total += longest(&slices);
+            }
+            std::time::Duration::from_secs_f64(total / 1000.0)
+        });
+    });
+    println!(
+        "{} updates, {:.1} ms",
+        slices.len(),
+        slices.iter().sum::<f64>()
+    );
+    group.bench_function("tap_losses_first", |b| {
+        b.iter_custom(|iters| {
+            let mut total = 0.0;
+            for _ in 0..iters {
+                tap_losses_slices(&mut open(), &mut slices);
+                total += longest(&slices);
+            }
+            std::time::Duration::from_secs_f64(total / 1000.0)
+        });
+    });
+    println!(
+        "{} updates, {:.1} ms",
+        slices.len(),
+        slices.iter().sum::<f64>()
+    );
+    group.finish();
+}
+
 criterion_group!(
     benches,
     scene,
@@ -1277,6 +1371,7 @@ criterion_group!(
     sketch_plan,
     sketch_plan_worst,
     sketch_check,
-    sketch_apply
+    sketch_apply,
+    tap_losses
 );
 criterion_main!(benches);

@@ -8,6 +8,8 @@
 //! concurrently.
 
 mod allowance_common;
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 
 use allowance_common::{SEAM, piece_of};
 use glam::DVec2;
@@ -16,9 +18,6 @@ use mou_pattern::hem::{Cover, HemWorkspace, copy_piece};
 use mou_pattern::outline::PatternPiece;
 use mou_pattern::piece::RimKind;
 use mou_pattern::spread::{Rigid, SpreadWorkspace, spread_to_fan};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const NOBODY: RimKind = RimKind::Seam { region: 9 };
 const HEM: u32 = 11;
@@ -81,7 +80,10 @@ fn drag(
     count
 }
 
-#[test]
+fn main() {
+    alone::run(a_hem_lengthened_for_a_fan_does_not_allocate_once_the_buffers_have_grown);
+}
+
 fn a_hem_lengthened_for_a_fan_does_not_allocate_once_the_buffers_have_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let bands = [band(100.0, 90.0), band(120.0, 130.0), band(300.0, 270.0)];

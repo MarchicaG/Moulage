@@ -7,11 +7,11 @@
 
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use mou_sim::cpu::Link;
 use mou_sim::cross::{CrossWork, crossings, weld_classes};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -58,7 +58,10 @@ fn sheets(n: u32, tilt: f32) -> (Vec<[f32; 4]>, Vec<u32>, Vec<Link>) {
     (positions, indices, links)
 }
 
-#[test]
+fn main() {
+    alone::run(counting_again_allocates_nothing);
+}
+
 fn counting_again_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let (positions, indices, links) = sheets(50, 0.2);

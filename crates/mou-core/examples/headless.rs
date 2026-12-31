@@ -20,7 +20,8 @@
 //! `--flounce` puts a flounce in the two side seams of the dress (M8), [`FLOUNCE_DEPTH_MM`] deep and
 //! [`FLOUNCE_FULLNESS`] times as long at its outer edge: `gpu/sim_abito_volant_fall`. `--skirt` wears
 //! the wheel skirt of the golden `gonna-ruota` instead of the dress, and the flounce goes on its hem:
-//! `gpu/sim_gonna_ruota_volant_fall`.
+//! `gpu/sim_gonna_ruota_volant_fall`. `--elastic` wears the skirt pulled on by an elastic, the golden
+//! `gonna-elastico` (M11): `gpu/sim_gonna_elastico_fall` and `real/drape_rest_gonna_elastico_44`.
 //!
 //! Measuring the fall (M4-T16b, D86): `--until-still` runs the falling dress until it is at
 //! rest instead of `--frames` frames, and adds the distribution of the frames that stepped.
@@ -83,6 +84,9 @@ const ABITO: &str = include_str!("../../../tests/golden/abito/project.json");
 /// The garment of `--skirt`.
 const GONNA_RUOTA: &str = include_str!("../../../tests/golden/gonna-ruota/project.json");
 
+/// The garment of `--elastic`.
+const GONNA_ELASTICO: &str = include_str!("../../../tests/golden/gonna-elastico/project.json");
+
 /// The curves `--flounce` puts a flounce on: the side seams of [`ABITO`], the hem of [`GONNA_RUOTA`].
 const SIDE_SEAM: CurveId = CurveId(14);
 const HEM: CurveId = CurveId(1);
@@ -98,6 +102,7 @@ struct Args {
     falling: bool,
     flounce: bool,
     skirt: bool,
+    elastic: bool,
     until_still: bool,
     substeps: Option<u32>,
     link_passes: Option<u32>,
@@ -115,6 +120,7 @@ fn parse_args() -> Result<Args, String> {
         falling: false,
         flounce: false,
         skirt: false,
+        elastic: false,
         until_still: false,
         substeps: None,
         link_passes: None,
@@ -156,6 +162,7 @@ fn parse_args() -> Result<Args, String> {
             "--falling" => args.falling = true,
             "--flounce" => args.flounce = true,
             "--skirt" => args.skirt = true,
+            "--elastic" => args.elastic = true,
             "--until-still" => {
                 args.falling = true;
                 args.until_still = true;
@@ -187,7 +194,7 @@ fn parse_args() -> Result<Args, String> {
             "-h" | "--help" => {
                 return Err(
                     "usage: headless [--frames N] [--size WxH] [--bare [--ease MM] | --falling | \
-                     --until-still [--substeps N] [--link-passes N] [--speed X] [--step MM]] [--skirt] [--flounce] \
+                     --until-still [--substeps N] [--link-passes N] [--speed X] [--step MM]] [--elastic | [--skirt] [--flounce]] \
                      [--out file.json]"
                         .into(),
                 );
@@ -260,7 +267,9 @@ fn wait_idle(gpu: &Gpu) {
 /// as it falls with `--falling`. `None` if it never is, else the frames it took.
 fn wear(app: &mut App, gpu: &Gpu, args: &Args) -> Option<u32> {
     let flounce = args.flounce;
-    let (json, curve) = if args.skirt {
+    let (json, curve) = if args.elastic {
+        (GONNA_ELASTICO, HEM)
+    } else if args.skirt {
         (GONNA_RUOTA, HEM)
     } else {
         (ABITO, SIDE_SEAM)
@@ -524,6 +533,7 @@ fn main() -> ExitCode {
         "falling": args.falling,
         "flounce": args.flounce,
         "skirt": args.skirt,
+        "elastic": args.elastic,
         "shell": app.body_shell_drawn(),
         "fall": fall,
     });

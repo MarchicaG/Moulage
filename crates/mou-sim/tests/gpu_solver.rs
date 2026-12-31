@@ -35,9 +35,10 @@ use loops_common::{BOTTOM, LEFT, Made, RIGHT, dress, join, packed as taped, rect
 use mou_pattern::outline::CentreKind;
 use mou_sim::color::{ColorOrder, MAX_COLORS, ROUNDS_NONE};
 use mou_sim::cpu::{
-    BAND_JUMP, COMPRESSION_SOFT, Fabric, Link, SKIN_PASSES, Settings, State, Uniforms, bands, bend,
-    links, predict, strain_colored, velocity,
+    BAND_JUMP, COMPRESSION_SOFT, FOLD_GROWTH, Fabric, Link, SKIN_PASSES, Settings, State, Uniforms,
+    bands, bend, links, predict, strain_colored, velocity,
 };
+use mou_sim::fabric::FabricPreset;
 use mou_sim::gpu::solver::{
     LABEL, Passes, Plan, RANGES_BYTES, Solver, SolverBuffers, SolverError, UNIFORM_USAGES,
     WORKGROUP_SIZE,
@@ -250,6 +251,7 @@ fn the_passes_bind_what_the_table_says() {
         ("collide", include_str!("../src/shaders/collide.wgsl")),
         ("velocity", include_str!("../src/shaders/velocity.wgsl")),
         ("weld_speeds", include_str!("../src/shaders/sew_speed.wgsl")),
+        ("mirror", include_str!("../src/shaders/mirror.wgsl")),
     ];
     for (name, source) in shaders {
         let pass = PASSES.iter().find(|p| p.name == name).expect("the pass");
@@ -680,6 +682,75 @@ fn a_growing_metric_follows_the_cpu() {
     let gap = compare(gpu, solver, &garment, &Fabric::TELA, &growing, 0);
     eprintln!("growth 0.3 from a squashed metric: {gap:?}; grown it ends {apart:.2} mm away");
     assert!(gap.pos <= POSITION_TOL_MM, "{gap:?}");
+}
+
+/// A lattice of silk folded like a fan, every third column by `turn` degrees (0 flat): the
+/// same lengths as flat, so a state the cloth can hold, with a wave along the folds.
+fn fan(turn: f64) -> Garment {
+    /// A leg of the fan, mm: three columns of the lattice.
+    const LEG_MM: f64 = 30.0;
+    let (sin, cos) = (0.5 * turn).to_radians().sin_cos();
+    lattice(Diagonals::Alternate, |x, y| {
+        let along = x + 350.0;
+        let (leg, rest) = ((along / LEG_MM).floor(), along % LEG_MM);
+        let up = if leg % 2.0 == 0.0 {
+            rest
+        } else {
+            LEG_MM - rest
+        };
+        DVec3::new(
+            along * cos - 100.0,
+            y,
+            up * sin + 2.0 * (y / 85.0).cos() * (x / 60.0).sin(),
+        )
+    })
+}
+
+/// A cloth folded past 105° is pushed open (`cpu::fold`) on the GPU as on the CPU: silk,
+/// whole, folded like a fan by 115°, where the push fades in, and by 150°. And folded by 100°,
+/// where nothing is pushed and the pass is the quadratic term alone.
+#[test]
+fn a_folded_lattice_follows_the_cpu() {
+    let Some((gpu, solver)) = gpu() else {
+        return;
+    };
+    let silk = FabricPreset::Seta.fabric();
+    let whole = Settings {
+        compression: COMPRESSION_SOFT,
+        ..settings()
+    };
+    let not_whole = Settings {
+        growth: 0.99 * FOLD_GROWTH,
+        ..whole
+    };
+    let run = |garment: &Garment, settings: &Settings| {
+        let state = cpu_run(garment, &Uniforms::new(&silk, settings), SUBSTEPS);
+        let positions = state.pos.iter().map(glam::Vec4::to_array);
+        positions.collect::<Vec<_>>()
+    };
+    for (turn, pushed) in [(100.0, false), (115.0, true), (150.0, true)] {
+        let garment = fan(turn);
+        // The folds are pushed: not whole, the CPU ends elsewhere. And only past 105°: up
+        // to it the two end in the same place, to the bit.
+        let apart = widest(
+            &run(&garment, &whole),
+            run(&garment, &not_whole).into_iter(),
+        );
+        assert_eq!(apart > 0.0, pushed, "a fan of {turn}°: {apart} mm");
+        let gap = compare(gpu, solver, &garment, &silk, &whole, 100);
+        eprintln!(
+            "a fan of {turn}°: {gap:?}; with the folds not pushed it ends {apart:.3} mm away"
+        );
+        assert!(gap.moved > 0.1, "nothing moved: {gap:?}");
+        assert!(gap.pos <= POSITION_TOL_MM, "{gap:?}");
+        if pushed {
+            assert!(apart > 100.0 * POSITION_TOL_MM, "pushed by {apart} mm only");
+            // Not whole, the GPU too is the quadratic term alone.
+            let gap = compare(gpu, solver, &garment, &silk, &not_whole, 0);
+            eprintln!("a fan of {turn}°, not whole: {gap:?}");
+            assert!(gap.pos <= POSITION_TOL_MM, "{gap:?}");
+        }
+    }
 }
 
 /// One triangle has neither hinges nor tapes: their dispatches are skipped and the rest

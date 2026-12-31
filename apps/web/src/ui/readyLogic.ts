@@ -126,6 +126,7 @@ export function sewingStepText(
   backLaps: ReadonlySet<number> = new Set(),
   closureEdges: PatternView['closureEdges'] = [],
   flounce?: FlounceView,
+  elastics: PatternView['elastics'] = [],
 ): string {
   const { step: say, opening: centre, overZip, overSlit } = strings.ready;
   if (step.kind === 'hem') return say.hem;
@@ -142,6 +143,10 @@ export function sewingStepText(
     const own = step.closure === undefined ? undefined : closures[step.closure];
     const found = step.closure === undefined ? opening.found : undefined;
     return zipStep(own ?? (found === undefined ? undefined : { labelCm: zipCm(found.totalMm), place: found.back ? 'centreBack' : 'centreFront' }));
+  }
+  if (step.kind === 'elastic') {
+    const at = step.elastic === undefined ? undefined : elastics[step.elastic]?.at;
+    return at === 'sleeve' || at === 'leg' ? say.elasticHem(at) : say.elastic(Array.from({ length: step.count }, (_, i) => letterOf(step.label + i)));
   }
   if (step.kind === 'flounce') return flounceStep(flounce, [letterOf(step.label)]);
   const letters = Array.from({ length: step.count }, (_, i) => letterOf(step.label + i));
@@ -167,14 +172,14 @@ export function backLapLabels(pattern: Pick<PatternView, 'pieces' | 'laps'> | nu
   return new Set((pattern?.laps ?? []).filter((l) => centre(l) === CENTRE_BACK).map((l) => l.label));
 }
 
-/** The steps as the list the user opens, in the order of the core; `closures` and `slits` give the zips and the slits their length, `slitEdges` say which seams start at a slit, `flounce` how it is sewn. */
-export function sewingList(sewing: readonly SewingStepView[], closures: PatternView['closures'] = [], slits: PatternView['slits'] = [], slitEdges: PatternView['slitEdges'] = [], backLaps?: ReadonlySet<number>, closureEdges?: PatternView['closureEdges'], flounce?: FlounceView): string[] {
+/** The steps as the list the user opens, in the order of the core; `closures` and `slits` give the zips and the slits their length, `slitEdges` say which seams start at a slit, `flounce` how it is sewn, `elastics` where each is. */
+export function sewingList(sewing: readonly SewingStepView[], closures: PatternView['closures'] = [], slits: PatternView['slits'] = [], slitEdges: PatternView['slitEdges'] = [], backLaps?: ReadonlySet<number>, closureEdges?: PatternView['closureEdges'], flounce?: FlounceView, elastics?: PatternView['elastics']): string[] {
   const open = sewing.filter((s) => s.opening !== undefined);
   const alone = open.length <= 1;
   const marked = open.some((s) => s.opening?.whole === false);
   // A centre that is all open takes "the closure": a length only where a zip stops at a mark.
   const found = marked ? open[0]?.opening : undefined;
-  return sewing.map((s) => sewingStepText(s, { first: s === open[0], alone, marked, found }, closures, slits, slitEdges, backLaps, closureEdges, flounce));
+  return sewing.map((s) => sewingStepText(s, { first: s === open[0], alone, marked, found }, closures, slits, slitEdges, backLaps, closureEdges, flounce, elastics));
 }
 
 export type SizeMark = 'ok' | 'warn' | 'blocked' | 'wait' | 'none';

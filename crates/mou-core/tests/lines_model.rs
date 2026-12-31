@@ -125,6 +125,7 @@ impl Model {
             | Edit::SetFacing { .. }
             | Edit::SetCollar { .. }
             | Edit::SetCuff { .. }
+            | Edit::SetElastic { .. }
             | Edit::SetFlounce { .. }
             | Edit::ReplaceDocument { .. } => unreachable!("not a line edit"),
             Edit::AddNode { id, at } => {

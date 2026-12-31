@@ -86,8 +86,8 @@ the seams below 0.08 mm, no warning, only `snug` notes:
 
 | Garment | Size | Pieces | Seams | Greatest difference | Notes | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gonna-piega` | 38 / 44 / 54 | 2 | 3 | 0.003 / 0.003 / 0.045 mm | Davanti / none / Davanti | 12 / 14 / 17 | 1 |
-| `corpetto-piega` | 38 / 44 / 54 | 2 | 8 | 0.001 / 0.005 / 0.002 mm | Davanti and Dietro / Davanti / Davanti and Dietro | 6 / 6 / 8 | 1 |
+| `gonna-piega` | 38 / 44 / 54 | 2 | 3 | 0.003 / 0.003 / 0.045 mm | Davanti / none / Davanti | 10 / 12 / 15 | 1 |
+| `corpetto-piega` | 38 / 44 / 54 | 2 | 8 | 0.001 / 0.005 / 0.002 mm | Davanti and Dietro / Davanti / Davanti and Dietro | 6 / 6 / 7 | 1 |
 
 The extra seam of the skirt is the centre back with its copy (the same edge on the two sides,
 difference 0). On the fold the centre is straight: the front of the bodice has a **narrower** waist dart
@@ -108,9 +108,9 @@ out at every size, so the garment stays a half circle from 38 to 54.
 
 | Size | Fan front / back | Ratio front / back | Side as sewn | Bow of the side at the hips | Worst seam | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 38 | 44.996° / 45.000° | ×2.99 / ×3.20 | 541.6 mm, sides equal within 0.001 | 0.3 / 0.6 mm | 0.000 mm | 15 | 1 |
-| 44 | 44.996° / 45.002° | ×1.96 / ×2.19 | 540.0 mm, within 0.002 | 0.0 / 0.0 mm | 0.002 mm | 19 | 1 |
-| 54 | 44.998° / 45.000° | ×1.40 / ×2.18 | 541.9 mm, within 0.001 | 0.0 / 0.0 mm | 0.000 mm | 20 | 2 |
+| 38 | 44.996° / 45.000° | ×2.99 / ×3.20 | 541.6 mm, sides equal within 0.001 | 0.3 / 0.6 mm | 0.000 mm | 14 | 1 |
+| 44 | 44.996° / 45.002° | ×1.96 / ×2.19 | 540.0 mm, within 0.002 | 0.0 / 0.0 mm | 0.002 mm | 15 | 1 |
+| 54 | 44.998° / 45.000° | ×1.40 / ×2.18 | 541.9 mm, within 0.001 | 0.0 / 0.0 mm | 0.000 mm | 17 | 1 |
 
 **The hem** (M3-T30c, `crates/mou-core/tests/hem_level.rs`). Lengthened, every point of the hem is 500 mm
 from the hem line (400 on `gonna` and `gonna-piega`), except where it meets a side that leans over the
@@ -201,7 +201,7 @@ golden garment of its own (it has no `project.json` and no expected values), but
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 38 | 502.96 / 359.25 mm | within 0.003 mm | 102.45 / 102.45 mm | from 460.0 to 287.5 mm | 0.007 mm | 9 | 1 |
 | 44 | 594.07 / 424.33 mm | within 0.009 mm | 89.20 / 89.20 mm | from 516.0 to 322.5 mm | 0.009 mm | 10 | 1 |
-| 54 | 653.23 / 466.60 mm | within 0.004 mm | 74.08 / 74.08 mm | from 567.5 to 354.7 mm | 0.004 mm | 12 | 1 |
+| 54 | 653.23 / 466.60 mm | within 0.004 mm | 74.08 / 74.08 mm | from 567.5 to 354.7 mm | 0.004 mm | 11 | 1 |
 
 `snug` notes on Davanti, Dietro and Manica at the three sizes. The printed sleeve head turns by no more
 than 8.4° between two segments (threshold 15°). The seams of the expected values are compared **as sewn**
@@ -224,9 +224,9 @@ probe of T41, `dress_golden.rs`, at the nine sizes: fan within 0.01°, no refusa
 
 | Size | Waist as sewn: front (2 stretches) / back (2 stretches), bodice = skirt within | Fan front / back | Ratio front / back | Printed hem front / back | Worst seam | Notes | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 38 | 100.34 + 54.60 / 74.51 + 86.32 mm, 0.003 | 44.996° / 45.000° | ×2.96 / ×3.12 | 578.8 / 585.4 mm | 0.003 mm | Davanti and Dietro | 21 | 2 |
-| 44 | 117.12 + 69.19 / 91.42 + 98.14 mm, 0.005 | 44.996° / 45.005° | ×1.94 / ×2.14 | 609.4 / 612.6 mm | 0.005 mm | Davanti | 25 | 2 |
-| 54 | 140.20 + 97.06 / 122.29 + 126.41 mm, 0.003 | 44.998° / 45.000° | ×1.38 / ×2.17 | 661.2 / 670.5 mm | 0.003 mm | Davanti and Dietro | 26 | 2 |
+| 38 | 100.34 + 54.60 / 74.51 + 86.32 mm, 0.003 | 44.996° / 45.000° | ×2.96 / ×3.12 | 578.8 / 585.4 mm | 0.003 mm | Davanti and Dietro | 18 | 1 |
+| 44 | 117.12 + 69.19 / 91.42 + 98.14 mm, 0.005 | 44.996° / 45.005° | ×1.94 / ×2.14 | 609.4 / 612.6 mm | 0.005 mm | Davanti | 20 | 2 |
+| 54 | 140.20 + 97.06 / 122.29 + 126.41 mm, 0.003 | 44.998° / 45.000° | ×1.38 / ×2.17 | 661.2 / 670.5 mm | 0.003 mm | Davanti and Dietro | 23 | 2 |
 
 The notes are `snug` of the bodice (the front pulls by 10.5 / 7.7 / 8.2%, the back by 5.1 / 3.6 / 6.7%);
 the skirt does not pull (below 2%). `dress_golden.rs` fixes the criteria at the three sizes down to the
@@ -310,13 +310,13 @@ The two garments of M7, traced with the Mirror on and **10 mm of ease**. The rec
   because the arm of the body is bent at the elbow: one seam from the underarm through the hollow of the
   elbow, one from the middle of the back armhole beside the point of the elbow.
 
-The hem of the leg is opened ×1.45 (344 mm at 44), that of the sleeve ×1.3 (241 mm): closed, the foot and
-the hand do not go through. The grainline of the leg is its axis (D156).
+The hem of the leg is wide enough as traced (417 mm round at 44); that of the sleeve is opened ×1.3
+(241 mm): closed, the hand does not go through. The grainline of the leg is its axis (D156).
 
 | Garment | Size | Seams | Worst seam | Pulls, % | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- |
-| `pantaloni` | 38 / 44 / 54 | 7 | 0.000 / 0.002 / 0.004 mm | front 8.0 / 9.7 / 9.1; back 10.1 / 8.7 / 8.9 | 17 / 20 / 23 | 1 / 2 / 2 |
-| `corpetto-manica-lunga` | 38 / 44 / 54 | 13 | 0.007 / 0.005 / 0.006 mm | upper 6.2 / 8.6 / 9.9; under 6.8 / 7.4 / 8.6 | 12 / 14 / 14 | 1 |
+| `pantaloni` | 38 / 44 / 54 | 7 | 0.000 / 0.002 / 0.004 mm | front 8.0 / 9.7 / 9.1; back 10.1 / 8.7 / 8.9 | 16 / 18 / 21 | 1 / 1 / 2 |
+| `corpetto-manica-lunga` | 38 / 44 / 54 | 13 | 0.007 / 0.005 / 0.006 mm | upper 6.2 / 8.6 / 9.9; under 6.8 / 7.4 / 8.6 | 11 / 12 / 12 | 1 |
 
 Only `snug` notes, no warning at the nine sizes. `crates/mou-core/tests/long_garments.rs` checks the nine
 sizes, that foot and hand go through, the grainline along the leg and the fall at the three sizes.
@@ -334,8 +334,8 @@ Made with the parts of the two garments above (same recipe, same test, 10 mm of 
 
 | Garment | Size | Seams | Worst seam | Pulls at most | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- |
-| `tuta` | 38 / 44 / 54 | 20 | 0.007 / 0.004 / 0.006 mm | 10.7 / 9.7 / 9.9% | 22 / 26 / 29 | 2 / 3 / 3 |
-| `abito-lungo` | 38 / 44 / 54 | 21 | 0.007 / 0.005 / 0.005 mm | 10.7 / 8.6 / 9.9% | 38 / 40 / 46 | 3 |
+| `tuta` | 38 / 44 / 54 | 20 | 0.007 / 0.004 / 0.006 mm | 10.7 / 9.7 / 9.9% | 21 / 23 / 27 | 2 |
+| `abito-lungo` | 38 / 44 / 54 | 21 | 0.007 / 0.005 / 0.005 mm | 10.7 / 8.6 / 9.9% | 32 / 35 / 40 | 3 |
 
 ## The blouse (`camicetta/`) and the shirt dress (`abito-chemisier/`)
 
@@ -387,8 +387,23 @@ fullness; and the rings are as many as it takes for none to be a whole turn.
 
 | Garment | Inner edges 38 / 44 / 54 | Radius | Rings | Worst seam | A4 sheets | A0 sheets |
 | --- | --- | --- | --- | --- | --- | --- |
-| `gonna-volant` | 1315 / 1550 / 1792 mm | 100 mm | 3 | 0.004 / 0.002 / 0.006 mm | 16 / 20 / 22 | 1 / 2 / 2 |
-| `abito-volant` | 540 / 539 / 542 mm, twice | 80 mm | 2 for each side | 0.003 / 0.004 / 0.003 mm | 22 / 26 / 30 | 2 / 3 / 3 |
+| `gonna-volant` | 1315 / 1550 / 1792 mm | 100 mm | 3 | 0.004 / 0.002 / 0.006 mm | 15 / 18 / 21 | 1 / 1 / 2 |
+| `abito-volant` | 540 / 539 / 542 mm, twice | 80 mm | 2 for each side | 0.003 / 0.004 / 0.003 mm | 21 / 22 / 25 | 2 |
+
+## The garments pulled on by an elastic (`gonna-elastico/`, `pantaloni-elastico/`)
+
+Written by `make_golden`: a garment above with one tap on its waist, the 25 mm elastic (M11). **Skirt**:
+`gonna-guidata`. **Trousers**: `pantaloni`. No zip: the waist is cut as wide as the widest
+place under it, a few centimetres below the hip line, and 40 mm, so that the garment is pulled on, and the elastic holds it at the length of the line that was traced.
+
+By hand, from `expected.json`: twice the edges of the waist is that width, and every other edge is the one of
+the garment without its elastic, to the last digit. The legs are opened above the crotch alone; the corner
+this leaves at the waist of the front is rounded, which takes 1 mm of the width.
+
+| Garment | Waist cut 38 / 44 / 54 | Seams | Worst seam | A4 sheets | A0 sheets |
+| --- | --- | --- | --- | --- | --- |
+| `gonna-elastico` | 931 / 1056 / 1282 mm | 2 | 0.004 / 0.002 / 0.006 mm | 13 / 14 / 17 | 1 |
+| `pantaloni-elastico` | 930 / 1054 / 1281 mm | 7 | 0.003 / 0.006 / 0.004 mm | 19 / 21 / 23 | 2 |
 
 ## The examples with a zip and a waistband (`esempio.json`)
 

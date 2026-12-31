@@ -4,15 +4,14 @@
 //!
 //! A test binary of its own with a single test: dhat counts every block of the process.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/fly.rs"]
 #[allow(dead_code)]
 mod fly;
 
 use fly::{FRONT, band, close, load, view};
 use mou_core::{ClosureKind, Command, EdgeKey, Edit, Engine, GestureId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const FRAMES: u32 = 240;
 /// Blocks of one cut line: 3 to 6 measured on the garments with pockets.
@@ -32,7 +31,10 @@ fn run(engine: &mut Engine, edit: impl Fn(u32) -> Option<Edit>) -> (u32, u64) {
     (shown, dhat::HeapStats::get().total_blocks - before)
 }
 
-#[test]
+fn main() {
+    alone::run(trousers_with_a_fly_allocate_only_their_cut_lines);
+}
+
 fn trousers_with_a_fly_allocate_only_their_cut_lines() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let mut engine = load("pantaloni", 44);

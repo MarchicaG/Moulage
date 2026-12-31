@@ -1,6 +1,7 @@
 //! What finishes a border of the garment: a waistband (M8-T14), "a straight band on this line,
 //! 40 mm high", a facing (M8, `docs/plans/M8-paramontura.md`), "a facing 60 mm wide", a shirt
-//! collar on a neckline or a cuff on the end of a sleeve (M10, `docs/plans/M10-colletto.md`).
+//! collar on a neckline or a cuff on the end of a sleeve (M10, `docs/plans/M10-colletto.md`), an
+//! elastic at a waist or in the hem of a sleeve or a leg (M11, `docs/plans/M11-elastico.md`).
 //!
 //! Everything the document knows of them is here: height or width, checks, order and JSON. [`Edges`](crate::Edges) only holds a [`Bands`] and forwards to it, as it does with the
 //! closures (D162: the format is not final yet).
@@ -36,6 +37,16 @@ pub fn stepped_band(mm: f64) -> f64 {
 #[must_use]
 pub fn stepped_cuff(mm: f64) -> f64 {
     if validate_cuff(mm).is_ok() {
+        (mm / BAND_STEP_MM).round() * BAND_STEP_MM
+    } else {
+        mm
+    }
+}
+
+/// The same for the width of an elastic, whose limits are multiples of the step too.
+#[must_use]
+pub fn stepped_elastic(mm: f64) -> f64 {
+    if validate_elastic(mm).is_ok() {
         (mm / BAND_STEP_MM).round() * BAND_STEP_MM
     } else {
         mm
@@ -106,6 +117,27 @@ pub fn validate_cuff(mm: f64) -> Result<(), EditError> {
     within(mm, CUFF_HEIGHT_MIN_MM, CUFF_HEIGHT_MAX_MM)
 }
 
+/// The limits of the width of an elastic, mm. At a waist it is read as [`ELASTIC_WAIST_MIN_MM`] at
+/// least, in the hem of a sleeve or of a leg as [`ELASTIC_END_MAX_MM`] at most: which of the two it
+/// is only the garment knows.
+pub const ELASTIC_MIN_MM: f64 = 10.0;
+pub const ELASTIC_MAX_MM: f64 = 50.0;
+/// See [`ELASTIC_MIN_MM`].
+pub const ELASTIC_WAIST_MIN_MM: f64 = 15.0;
+/// See [`ELASTIC_MIN_MM`].
+pub const ELASTIC_END_MAX_MM: f64 = 20.0;
+/// The width an elastic is put with at a waist, and in the hem of a sleeve or of a leg.
+pub const ELASTIC_WAIST_MM: f64 = 25.0;
+pub const ELASTIC_END_MM: f64 = 10.0;
+
+/// Checks the width of an elastic: finite and in [`ELASTIC_MIN_MM`]..=[`ELASTIC_MAX_MM`].
+///
+/// # Errors
+/// [`EditError::NotFinite`], or [`EditError::OutOfRange`].
+pub fn validate_elastic(mm: f64) -> Result<(), EditError> {
+    within(mm, ELASTIC_MIN_MM, ELASTIC_MAX_MM)
+}
+
 /// Why a [`Bands`] value breaks an invariant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum BandsError {
@@ -119,14 +151,16 @@ pub enum BandsError {
     Collar { curve: u32, error: EditError },
     #[error("cuff along line {curve}: {error}")]
     Cuff { curve: u32, error: EditError },
+    #[error("elastic along line {curve}: {error}")]
+    Elastic { curve: u32, error: EditError },
     #[error("inconsistent internal layout")]
     Layout,
 }
 
 /// The bands of a document, at most one per line of the user, by increasing line; a band
 /// outlives its line, orphaned, as the other settings of [`Edges`](crate::Edges) do (D39).
-/// Beside them the facings, the collars and the cuffs, each a list of its own: who reads the bands
-/// does not see them.
+/// Beside them the facings, the collars, the cuffs and the elastics, each a list of its own: who reads
+/// the bands does not see them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<BandRepr>", into = "Vec<BandRepr>")]
 pub struct Bands {
@@ -138,6 +172,8 @@ pub struct Bands {
     collars: Settings,
     /// The cuffs and their heights.
     cuffs: Settings,
+    /// The elastics and their widths.
+    elastics: Settings,
 }
 
 /// The lines with one kind of finish and its millimetres, by strictly increasing line.
@@ -186,6 +222,7 @@ impl Bands {
             && self.facings.is_empty()
             && self.collars.is_empty()
             && self.cuffs.is_empty()
+            && self.elastics.is_empty()
     }
 
     /// The height of the band of `curve`, mm, if it has one.
@@ -237,9 +274,19 @@ impl Bands {
         self.cuffs.iter().copied()
     }
 
+    /// The width of the elastic of `curve`, mm, if it has one.
+    pub fn elastic(&self, curve: CurveId) -> Option<f64> {
+        mm_of(&self.elastics, curve)
+    }
+
+    /// Every elastic, by increasing line, orphans included.
+    pub fn elastics(&self) -> impl ExactSizeIterator<Item = (CurveId, f64)> + '_ {
+        self.elastics.iter().copied()
+    }
+
     /// Largest line with any of them.
     pub(crate) fn last_curve(&self) -> Option<CurveId> {
-        let others = [&self.facings, &self.collars, &self.cuffs];
+        let others = [&self.facings, &self.collars, &self.cuffs, &self.elastics];
         let others = others.into_iter().filter_map(|all| all.last());
         others.map(|f| f.0).chain(self.curves.last().copied()).max()
     }
@@ -273,6 +320,9 @@ impl Bands {
         })?;
         check(&self.cuffs, validate_cuff, |curve, error| {
             BandsError::Cuff { curve, error }
+        })?;
+        check(&self.elastics, validate_elastic, |curve, error| {
+            BandsError::Elastic { curve, error }
         })
     }
 
@@ -308,12 +358,18 @@ impl Bands {
     pub(crate) fn set_cuff(&mut self, curve: CurveId, mm: Option<f64>) -> Option<f64> {
         put(&mut self.cuffs, curve, mm)
     }
+
+    /// The same with an elastic `mm` wide.
+    pub(crate) fn set_elastic(&mut self, curve: CurveId, mm: Option<f64>) -> Option<f64> {
+        put(&mut self.elastics, curve, mm)
+    }
 }
 
 // JSON (D8): `[{"curve":4,"mm":40.0},{"curve":4,"mm":60.0,"kind":"facing"}]`, by line and then
 // by kind, the list left out of `edges` when empty. A band does not say its kind: the files of
 // before the facings keep their bytes. Those versions refuse a file with a facing, and those before
-// the collars one with `"kind":"collar"` or `"kind":"cuff"`.
+// the collars one with `"kind":"collar"` or `"kind":"cuff"`, those before the elastics one with
+// `"kind":"elastic"`.
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -323,6 +379,7 @@ enum BandKind {
     Facing,
     Collar,
     Cuff,
+    Elastic,
 }
 
 impl BandKind {
@@ -358,6 +415,7 @@ impl TryFrom<Vec<BandRepr>> for Bands {
                 BandKind::Facing => bands.facings.push((b.curve, b.mm)),
                 BandKind::Collar => bands.collars.push((b.curve, b.mm)),
                 BandKind::Cuff => bands.cuffs.push((b.curve, b.mm)),
+                BandKind::Elastic => bands.elastics.push((b.curve, b.mm)),
             }
         }
         bands.check_invariants()?;
@@ -372,6 +430,7 @@ impl From<Bands> for Vec<BandRepr> {
             .chain(bands.facings().map(of(BandKind::Facing)))
             .chain(bands.collars().map(of(BandKind::Collar)))
             .chain(bands.cuffs().map(of(BandKind::Cuff)))
+            .chain(bands.elastics().map(of(BandKind::Elastic)))
             .collect();
         all.sort_by_key(|b| (b.curve, b.kind));
         all
@@ -570,6 +629,89 @@ mod tests {
     }
 
     #[test]
+    fn elastics_are_beside_the_others() {
+        let mut b = Bands::default();
+        assert_eq!(b.set_elastic(CurveId(4), Some(25.0)), None);
+        assert!(b.curves().is_empty() && !b.is_empty());
+        assert_eq!(b.last_curve(), Some(CurveId(4)));
+        assert_eq!(b.set_elastic(CurveId(2), Some(10.0)), None);
+        assert_eq!(b.set_cuff(CurveId(4), Some(30.0)), None);
+        assert_eq!(
+            b.elastics().collect::<Vec<_>>(),
+            [(CurveId(2), 10.0), (CurveId(4), 25.0)]
+        );
+        assert_eq!(
+            (b.elastic(CurveId(4)), b.cuff(CurveId(2))),
+            (Some(25.0), None)
+        );
+        // By line, then in the order of the kinds: the elastic last.
+        let json = r#"[{"curve":2,"mm":10.0,"kind":"elastic"},{"curve":4,"mm":30.0,"kind":"cuff"},{"curve":4,"mm":25.0,"kind":"elastic"}]"#;
+        assert_eq!(serde_json::to_string(&b).unwrap(), json);
+        assert_eq!(serde_json::from_str::<Bands>(json).unwrap(), b);
+        assert_eq!(b.set_elastic(CurveId(4), Some(50.0)), Some(25.0));
+        assert_eq!(b.set_elastic(CurveId(4), None), Some(50.0));
+        assert_eq!(b.set_elastic(CurveId(4), None), None);
+
+        for bad in [
+            r#"[{"curve":2,"mm":25.0,"kind":"elastic"},{"curve":2,"mm":25.0,"kind":"elastic"}]"#,
+            r#"[{"curve":2,"mm":25.0,"kind":"elastic"},{"curve":2,"mm":60.0,"kind":"cuff"}]"#,
+            r#"[{"curve":3,"mm":25.0,"kind":"elastic"},{"curve":2,"mm":25.0,"kind":"elastic"}]"#,
+            r#"[{"curve":2,"mm":9.9,"kind":"elastic"}]"#,
+            r#"[{"curve":2,"mm":50.1,"kind":"elastic"}]"#,
+            r#"[{"curve":2,"mm":null,"kind":"elastic"}]"#,
+            r#"[{"curve":2,"mm":25.0,"kind":"elastic","ratio":1.4}]"#,
+            r#"[{"curve":4294967293,"mm":25.0,"kind":"elastic"}]"#,
+        ] {
+            assert!(serde_json::from_str::<Bands>(bad).is_err(), "{bad}");
+        }
+        assert_eq!(validate_elastic(f64::NAN), Err(EditError::NotFinite));
+        for mm in [ELASTIC_WAIST_MM, ELASTIC_END_MM, ELASTIC_WAIST_MIN_MM] {
+            assert_eq!(validate_elastic(mm), Ok(()));
+        }
+    }
+
+    /// The entry as every version before the elastics reads it, copied and never changed: a file
+    /// with one is refused whole, not opened without it.
+    #[test]
+    fn a_version_before_the_elastics_refuses_them() {
+        #[derive(Debug, Default, Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        enum KindBefore {
+            #[default]
+            Band,
+            Facing,
+            Collar,
+            Cuff,
+        }
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        #[allow(dead_code)]
+        struct Before {
+            curve: CurveId,
+            mm: f64,
+            #[serde(default)]
+            kind: KindBefore,
+        }
+        let mut b = Bands::default();
+        b.set(CurveId(2), Some(40.0));
+        b.set_facing(CurveId(3), Some(60.0));
+        b.set_collar(CurveId(4), Some(45.0));
+        b.set_cuff(CurveId(5), Some(60.0));
+        let json = serde_json::to_string(&b).unwrap();
+        assert_eq!(
+            json,
+            r#"[{"curve":2,"mm":40.0},{"curve":3,"mm":60.0,"kind":"facing"},{"curve":4,"mm":45.0,"kind":"collar"},{"curve":5,"mm":60.0,"kind":"cuff"}]"#
+        );
+        assert_eq!(serde_json::from_str::<Vec<Before>>(&json).unwrap().len(), 4);
+        b.set_elastic(CurveId(6), Some(25.0));
+        let json = serde_json::to_string(&b).unwrap();
+        assert!(
+            serde_json::from_str::<Vec<Before>>(&json).is_err(),
+            "{json}"
+        );
+    }
+
+    #[test]
     fn commands_step_by_five_millimetres() {
         for (mm, stepped) in [
             (40.0, 40.0),
@@ -585,6 +727,9 @@ mod tests {
         assert!(stepped_band(f64::NAN).is_nan());
         for (mm, stepped) in [(62.4, 60.0), (97.6, 100.0), (30.0, 30.0), (29.0, 29.0)] {
             assert!((stepped_cuff(mm) - stepped).abs() < 1e-12, "{mm}");
+        }
+        for (mm, stepped) in [(22.4, 20.0), (47.6, 50.0), (10.0, 10.0), (9.0, 9.0)] {
+            assert!((stepped_elastic(mm) - stepped).abs() < 1e-12, "{mm}");
         }
     }
 }

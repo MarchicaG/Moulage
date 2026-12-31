@@ -95,13 +95,15 @@ fn check(engine: &Engine, what: &str) -> (usize, Vec<FacingProblem>) {
 }
 
 /// The golden garments, by name, and the trousers with a fly without their waistband too: only
-/// then has their waist, open at the fly, a facing. The shirt is without its collar.
+/// then has their waist, open at the fly, a facing. The shirt is without its collar. The two with an
+/// elastic are not here: their waist takes nothing else, and without it they are two of the others.
 fn garments() -> Vec<(String, String)> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
     let mut names: Vec<_> = std::fs::read_dir(&root)
         .expect("the golden garments")
         .filter_map(|e| Some(e.ok()?.path()))
         .filter(|p| p.join("project.json").exists())
+        .filter(|p| !p.ends_with("gonna-elastico") && !p.ends_with("pantaloni-elastico"))
         .collect();
     // Those added later last: the bodies drawn at random for the others stay the same.
     names.sort_by_key(|p| {

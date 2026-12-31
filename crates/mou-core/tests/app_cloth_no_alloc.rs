@@ -30,6 +30,8 @@
 //! it prints that a test has been running for over 60 seconds.
 //! Without a GPU adapter it prints a warning and passes, unless `MOU_REQUIRE_GPU=1` is set.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "common/collared.rs"]
 mod collared;
@@ -55,9 +57,6 @@ use mou_sim::gpu::normals;
 use mou_sim::gpu::rest::{self, EVERY_FRAMES};
 use mou_sim::gpu::solver::{self, Passes};
 use mou_sim::gpu::state::ClothState;
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const ABITO: &str = include_str!("../../../tests/golden/abito/project.json");
 const CAMICETTA: &str = include_str!("../../../tests/golden/camicetta/project.json");
@@ -505,6 +504,10 @@ fn count_held(app: &mut App) -> Frames {
 }
 
 fn main() {
+    alone::run(every_worn_garment_adds_no_allocations_to_wgpu);
+}
+
+fn every_worn_garment_adds_no_allocations_to_wgpu() {
     the_worn_garment_adds_no_allocations_to_wgpu();
     // Trousers with a waistband (M8-T17), and a dress buttoned down the front (M8).
     let gesture = None;

@@ -66,7 +66,9 @@ export const app = {
     setBand: 'Cinturino',
     setFacing: 'Paramontura',
     setCollar: 'Colletto',
+    setBias: 'Sbieco',
     setCuff: 'Polsino',
+    setElastic: 'Elastico',
     setFlounce: 'Volant',
   } satisfies Record<EditLabel['type'], string>,
 };

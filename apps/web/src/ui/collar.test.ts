@@ -111,17 +111,20 @@ describe('the finish of a neckline', () => {
     const collared = collarState(table({ collars: [collar()] }), line(4))!;
     expect(finishTap(bias, 'collar', 7)).toEqual([collarTo(true), end]);
     expect(finishTap(bias, 'facing', 7)).toEqual([facingOn, end]);
-    expect(finishTap(faced, 'collar', 7)).toEqual([facingOff, collarTo(true), end]);
-    expect(finishTap(faced, 'bias', 7)).toEqual([facingOff, end]);
-    expect(finishTap(collared, 'facing', 7)).toEqual([collarTo(false), facingOn, end]);
-    expect(finishTap(collared, 'bias', 7)).toEqual([collarTo(false), end]);
+    // What was chosen is the first edit: the step of Annulla is named after it ("Annulla: Colletto", not "Paramontura").
+    expect(finishTap(faced, 'collar', 7)).toEqual([collarTo(true), facingOff, end]);
+    // The core takes off what is there, and names the step after the strip.
+    const biased: Command = { type: 'setBias', curve: 4, gesture: 7 };
+    expect(finishTap(faced, 'bias', 7)).toEqual([biased, end]);
+    expect(finishTap(collared, 'facing', 7)).toEqual([facingOn, collarTo(false), end]);
+    expect(finishTap(collared, 'bias', 7)).toEqual([biased, end]);
     for (const [state, same] of [[bias, 'bias'], [faced, 'facing'], [collared, 'collar']] as const) expect(finishTap(state, same, 7)).toEqual([]);
   });
 
   it('shows the one that holds where a file has both, and a tap leaves neither behind', () => {
     const wins = collarState(table({ collars: [collar()], facings: [facing({ problem: 'collar' })] }), line(4))!;
     expect(wins).toMatchObject({ chosen: 'collar', tone: 'info' });
-    expect(finishTap(wins, 'bias', 1).map((c) => c.type)).toEqual(['edit', 'setCollar', 'endGesture']);
+    expect(finishTap(wins, 'bias', 1).map((c) => c.type)).toEqual(['setBias', 'endGesture']);
     // The facing is in the document already: it only comes back.
     expect(finishTap(wins, 'facing', 1).map((c) => c.type)).toEqual(['setCollar', 'endGesture']);
     expect(collarState(table({ collars: [collar({ problem: 'closed' })], facings: [facing()] }), line(4))?.chosen).toBe('facing');

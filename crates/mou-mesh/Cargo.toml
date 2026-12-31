@@ -41,3 +41,15 @@ required-features = ["body"]
 
 [lints]
 workspace = true
+
+# Counted by dhat over the whole process, so without the threads of the harness
+# (`tests/alloc/alone.rs`).
+[[test]]
+name = "body_ease_no_alloc"
+harness = false
+required-features = ["body"]
+
+[[test]]
+name = "body_passage_no_alloc"
+harness = false
+required-features = ["body"]

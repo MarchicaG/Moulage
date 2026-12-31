@@ -1,5 +1,6 @@
 //! A garment drawn as its own mirror image comes to rest as its own mirror image: `gonna-ruota`,
-//! whose front is on the fold, in silk and in calico at the nine sizes.
+//! whose front is on the fold, in silk and in calico at the nine sizes; in denim and in wool
+//! too, with the limits of their own test.
 //!
 //! Every vertex has a twin in the starting pose, to the bit; the test follows the pairs to the
 //! rest. How far the worst was from the image of its twin, before the triangles of a piece on the
@@ -37,6 +38,13 @@ const SIZES: [u32; 9] = [38, 40, 42, 44, 46, 48, 50, 52, 54];
 const TWIN_MM: f32 = 5.0;
 /// How far from its image a vertex may start, mm.
 const START_MM: f32 = 0.01;
+/// The same in denim and in wool, mm: the worst of the sizes that hang even and a margin (denim
+/// 0.9 at 40, wool 0.6 at 40, 46 and 48).
+const STIFF_TWIN_MM: f32 = 2.0;
+/// Where wool tips a fold to one side, and the most it does, mm: 9.8 at 38 and 22.2 at 42,
+/// printed and held under this.
+const WOOL_TIPS: [u32; 2] = [38, 42];
+const TIPPED_MM: f32 = 25.0;
 /// Where one fold still falls to one side.
 const TIPS: (FabricPreset, u32) = (FabricPreset::Seta, 52);
 
@@ -88,6 +96,27 @@ fn the_wheel_skirt_hangs_the_same_on_both_sides() {
             };
             println!("{size} {fabric:?}: {mm:.1} mm");
             if mm > TWIN_MM && (fabric, size) != TIPS {
+                lopsided.push(format!("{size} {fabric:?}: {mm:.1} mm"));
+            }
+        }
+    }
+    assert!(lopsided.is_empty(), "{lopsided:#?}");
+}
+
+/// The same in the fabrics whose threads, pushed shorter, hold the load that buckles the cloth
+/// (`mou_sim::cpu::BUCKLE_MM2`): stiffer under push, a fold of theirs tips to one side sooner.
+/// Denim hangs even at the nine sizes; wool tips one fold at two of them.
+#[test]
+fn the_wheel_skirt_in_denim_and_wool_hangs_the_same_on_both_sides() {
+    let mut lopsided = Vec::new();
+    for fabric in [FabricPreset::Jeans, FabricPreset::Lana] {
+        for size in SIZES {
+            let Some(mm) = apart(RUOTA, size, fabric) else {
+                return;
+            };
+            println!("{size} {fabric:?}: {mm:.1} mm");
+            let tips = fabric == FabricPreset::Lana && WOOL_TIPS.contains(&size);
+            if mm > if tips { TIPPED_MM } else { STIFF_TWIN_MM } {
                 lopsided.push(format!("{size} {fabric:?}: {mm:.1} mm"));
             }
         }

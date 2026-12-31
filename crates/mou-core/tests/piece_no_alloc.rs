@@ -9,6 +9,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 #[path = "../examples/make_golden.rs"]
 mod make_golden;
@@ -18,9 +20,6 @@ use make_golden::{Garment, golden_dir, replay};
 use mou_core::{Document, Engine};
 use mou_mesh::Topology;
 use mou_pattern::piece::{PieceError, PieceMesh, PieceWorkspace, extract};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -33,7 +32,10 @@ fn check_blocks(topo: &Topology) -> u64 {
     blocks() - before
 }
 
-#[test]
+fn main() {
+    alone::run(extracting_a_piece_does_not_allocate);
+}
+
 fn extracting_a_piece_does_not_allocate() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

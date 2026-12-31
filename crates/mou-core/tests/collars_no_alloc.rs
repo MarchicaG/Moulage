@@ -8,15 +8,14 @@
 //!
 //! A test binary of its own with a single test, as `bands_no_alloc.rs`.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/collared.rs"]
 #[allow(dead_code, reason = "shared by the tests of the collars")]
 mod collared;
 
 use collared::{NECK, view};
 use mou_core::{Command, CurveId, Edit, Engine, GestureId};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const FRAMES: u32 = 240;
 /// Blocks `i_overlay` may allocate for the union of one cut line (`allowance_no_alloc.rs`).
@@ -46,7 +45,10 @@ fn drag(engine: &mut Engine, hem: CurveId) -> u64 {
     dhat::HeapStats::get().total_blocks - before
 }
 
-#[test]
+fn main() {
+    alone::run(a_garment_with_a_collar_allocates_nothing_while_it_is_dragged);
+}
+
 fn a_garment_with_a_collar_allocates_nothing_while_it_is_dragged() {
     let _profiler = dhat::Profiler::builder().testing().build();
     for name in ["abito", "abito-chemisier"] {

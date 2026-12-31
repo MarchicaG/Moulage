@@ -5,7 +5,11 @@ import type { Lost } from "./Lost";
  * What each tap offered for the line selected would take away ([`InteractionView::losses`]);
  * absent for a tap that takes nothing.
  */
-export type TapLosses = { zip?: Lost, slit?: Lost, pocket?: Lost, buttons?: Lost, 
+export type TapLosses = { 
+/**
+ * Of a zip that is there, what goes with it when it is taken off.
+ */
+zip?: Lost, slit?: Lost, pocket?: Lost, buttons?: Lost, 
 /**
  * The centre selected laid on the fold, sewn, left open ([`CentreKind`]): the other chips beside
  * that of the buttons. The buttons it has go by the tap itself and are not told.
@@ -19,9 +23,18 @@ fold?: Lost, seam?: Lost, open?: Lost, band?: Lost, facing?: Lost,
  */
 collar?: Lost, 
 /**
+ * The strip cut on the bias, with the finish of the neckline it takes the place of.
+ */
+bias?: Lost, 
+/**
  * The zip down the front that a collar refused offers ([`CollarChip::zip_mm`]).
  */
 frontZip?: Lost, cuff?: Lost, 
+/**
+ * The elastic, with what the tap itself takes off the waist; of one that is there, what goes with
+ * it when it is taken off.
+ */
+elastic?: Lost, 
 /**
  * The zip that lets the wearer in ([`EntryView::remedy`]), whatever is selected.
  */

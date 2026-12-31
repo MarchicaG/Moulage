@@ -18,7 +18,12 @@
 //! What comes before the graph has got there (a save, the next step, both in the frame of the line)
 //! finds the pieces made: [`Engine::settle_lines`]. The file holds what the user sees.
 //!
-//! Only a line edit of the user does it: a file opened, an undo, a size are left as they are.
+//! Only a line edit of the user does it: a file opened and an undo are left as they are.
+//!
+//! An edit of the body makes no piece and takes none away, but a line may go over the seed of a small piece:
+//! the seed goes back into the area the piece had, in the step of the size
+//! ([`PieceScene::seeds_passed`](crate::scene::PieceScene)). In the document, so that the file opened again
+//! has the same garment.
 
 use super::Engine;
 use crate::PieceStatus;
@@ -72,7 +77,11 @@ impl Engine {
     pub(super) fn note_lines(&mut self, line: bool, dirty: Dirty) {
         if line && !dirty.is_empty() {
             self.line_step = Some(self.history.step());
-            self.scene.pieces.watch_halves();
+            self.body_step = None;
+            self.scene.pieces.watch_halves(false);
+        } else if dirty.contains(Dirty::AVATAR) && self.doc.pieces.len() > 1 {
+            self.body_step = Some(self.history.step());
+            self.scene.pieces.watch_halves(true);
         }
     }
 
@@ -101,6 +110,9 @@ impl Engine {
         if busy || self.curves_pending > 0 || self.cut_waits {
             return false;
         }
+        if self.line_step.is_none() {
+            return self.keep_seeds();
+        }
         let step = self.line_step.take();
         let last = step == Some(self.history.step()) && !self.history.can_redo();
         let topo = self.scene.body.topology();
@@ -128,6 +140,28 @@ impl Engine {
         }
         for half in &cut_off {
             self.add_half(half);
+        }
+        self.end_gesture(HALVES_GESTURE);
+        true
+    }
+
+    /// Puts the seeds a line went over in the last edit of the body back into the areas of their pieces.
+    fn keep_seeds(&mut self) -> bool {
+        let Some(step) = self.body_step.take() else {
+            return false;
+        };
+        let last = step == self.history.step() && !self.history.can_redo();
+        let passed = if last {
+            self.scene.pieces.seeds_passed(self.scene.body.topology())
+        } else {
+            Vec::new()
+        };
+        self.scene.pieces.settle_halves();
+        if passed.is_empty() || !self.history.reopen_step(step, HALVES_GESTURE) {
+            return false;
+        }
+        for (id, seed) in passed {
+            self.move_seed(id, anchor(seed));
         }
         self.end_gesture(HALVES_GESTURE);
         true

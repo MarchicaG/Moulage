@@ -8,6 +8,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 mod place_common;
 
@@ -19,9 +21,6 @@ use mou_sim::place::{
     PlaceError, PlaceInput, PlaceWorkspace, Placed, part_piece, place_piece, place_piece_on,
 };
 use place_common::{Slit, Surface, meshed, moved, panel};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -43,7 +42,10 @@ impl Collider for Hips {
     }
 }
 
-#[test]
+fn main() {
+    alone::run(a_pose_made_again_allocates_nothing);
+}
+
 fn a_pose_made_again_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let slit = Slit {

@@ -7,7 +7,7 @@ import { exampleFromUrl, openExample } from './core/examples';
 import { InitError, WasmClient, publishStatus } from './core/wasmClient';
 import { mirrorOffFromUrl } from './ui/fileLogic';
 import { startAutosave, startResume } from './ui/fileSession';
-import { wearOpenedExample } from './ui/wornLogic';
+import { wearNow } from './ui/wornLogic';
 import { language, onLanguage, setLanguage } from './i18n';
 import { strings } from './strings';
 
@@ -61,7 +61,7 @@ async function boot(): Promise<void> {
   const example = exampleFromUrl(window.location.search);
   if (example !== null) {
     openExample(client, example).then(
-      () => wearOpenedExample(client),
+      () => wearNow(client),
       (e: unknown) => console.warn('example not loaded', e),
     );
   }

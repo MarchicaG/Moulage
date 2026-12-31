@@ -182,6 +182,7 @@ pub(crate) fn print_entry(entry: Option<&Entry>) -> Option<EntryNote> {
         need_mm: entry.need_mm,
         have_mm: entry.have_mm,
         shoulders: entry.shoulders,
+        opened: !entry.nowhere_open,
         remedy: entry.remedy.map(print_remedy),
         also: entry.also.map(print_remedy),
         widen: entry
@@ -202,8 +203,8 @@ pub(crate) fn print_edging<'a>(
 ) -> impl Iterator<Item = Edging> + 'a {
     let borders = entry.into_iter().flat_map(|e| e.finish.iter().flatten());
     let banded = |ring: u32| {
-        let mut held = bands.bands().iter().filter(|b| b.problem.is_none());
-        held.any(|b| b.ring == ring)
+        let held = bands.bands().iter().filter(|b| b.problem.is_none());
+        held.chain(bands.casings()).any(|b| b.ring == ring)
     };
     borders
         .filter(move |b| !banded(b.ring) && !facings.faced(b.ring) && !flounces.on(b.ring))

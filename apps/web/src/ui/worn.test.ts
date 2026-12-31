@@ -5,7 +5,7 @@ import { FakeClient } from '../core/fakeClient';
 import { CoreProvider } from '../core/react';
 import type { DrapeState } from '../generated';
 import { strings } from '../strings';
-import { canRedrape, chooseFabric, isSwitchedOn, isWorn, pullHintText, readPulled, readStoredWorn, restoreWorn, showPullHint, storePulled, storeWorn, toggleWorn, wearOpenedExample, wornNote, wornStateText } from './wornLogic';
+import { canRedrape, chooseFabric, isSwitchedOn, isWorn, pullHintText, readPulled, readStoredWorn, restoreWorn, showPullHint, storePulled, storeWorn, toggleWorn, wearNow, wornNote, wornStateText } from './wornLogic';
 import { WornSwitch } from './WornSwitch';
 
 const html = (client: FakeClient) => renderToStaticMarkup(createElement(CoreProvider, { client, children: createElement(WornSwitch) }));
@@ -142,7 +142,7 @@ describe('"Addosso" turns on with an example', () => {
     const data = new Map<string, string>();
     return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
   };
-  const wear = (client: FakeClient, s = session(), search = '', storage = memory()) => wearOpenedExample(client, { search, storage, session: s });
+  const wear = (client: FakeClient, s = session(), search = '', storage = memory()) => wearNow(client, { search, storage, session: s });
   const sent = (client: FakeClient) => client.dispatched.filter((c) => c.type === 'setWorn');
 
   it('turns the switch on, without remembering it', () => {

@@ -1,6 +1,6 @@
 # State of the work
 
-As of 30 December 2026. The design notes beside this file (`PLAN.md`, `DECISIONS.md`, `plans/`)
+As of 31 December 2026. The design notes beside this file (`PLAN.md`, `DECISIONS.md`, `plans/`)
 are the original ones, in Italian; this page is the short English summary a contributor needs.
 Comments in the code that say "review M5-2" or similar name internal reviews that are not
 published; the decision numbers (`D116`) are in `DECISIONS.md`.
@@ -9,20 +9,21 @@ published; the decision numbers (`D116`) are in `DECISIONS.md`.
 
 The first product milestones of `PLAN.md` (M0 to M5) are done, and the work since has been on
 garments that close and are finished: zips, buttons, waistbands, facings, pockets, fly, cascading
-flounce, shirt collar and cuffs, English as first language. What works is listed in the README.
+flounce, shirt collar and cuffs, elastic at waist, sleeves and legs, English as first language. What works is listed in the README.
 
-All checks of `node scripts/check.mjs` pass on macOS (Apple silicon): about 695 test binaries,
-the end-to-end tests in the browser, the desktop build, 19 reference garments at three sizes with
-matching seams within 0.04 mm, and every benchmark within its budget.
+All checks of `node scripts/check.mjs` pass on macOS (Apple silicon): every test of the workspace
+(the check prints how many binaries it ran), the end-to-end tests in the browser, the desktop
+build, 21 reference garments at three sizes with matching seams within 0.04 mm, and every
+benchmark within its budget.
 
 ## In progress, not in this tree
 
-- Elastic at waist, sleeves and legs.
-- Pressed pleats: one pleat, or a few together, hold in the simulation; pleats all round do not
-  yet, and cost too much.
-- Two corrections of fit that change the pattern of garments already saved (one-shoulder
-  garments; the upper edge of strapless garments at sizes 52 to 54), and a neckline that keeps
-  its ease. They wait for a decision, because saved files would reopen slightly different.
+- Pressed pleats and tucks: the pattern, the print and the commands are ready; on the body pleats
+  are not shown yet.
+- A neckline that keeps its ease instead of sinking. It waits for a decision, because saved files
+  would reopen slightly different.
+- At another size a line that changes side can leave a gap that belongs to no piece; the fix is
+  being reviewed.
 
 ## Known limits
 

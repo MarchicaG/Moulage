@@ -85,8 +85,9 @@ pub const NOT_WEARABLE_TOLERANCE_MM2: f64 = 2500.0;
 /// Fraction of its area a region may have on head, hands and feet and still be worn
 /// (precises D33): a small region drawn on the face, an ear or a finger is mostly there, and
 /// cannot be worn however small it is. A bodice whose neckline strays 10 mm above the neck
-/// base has about 1 % of it there.
-pub const NOT_WEARABLE_TOLERANCE_FRACTION: f64 = 0.05;
+/// base has about 1 % of it there; the end of a sleeve cut off at the elbow, whose wrist strays
+/// 40 mm onto the hand on one side, about 8 %, and it is worn like the sleeve it was part of.
+pub const NOT_WEARABLE_TOLERANCE_FRACTION: f64 = 0.25;
 
 /// `true` if a region of `area_mm2` with `blocked_mm2` of it on head, hands and feet can be
 /// worn: neither over [`NOT_WEARABLE_TOLERANCE_MM2`] nor over
@@ -307,6 +308,17 @@ struct Region {
 impl Region {
     /// [`Region::heights`] of no face.
     const NO_HEIGHTS: [f32; 2] = [f32::INFINITY, f32::NEG_INFINITY];
+
+    /// The status and the area of the one piece in it.
+    const fn state(&self) -> (PieceStatus, f64) {
+        if !self.wearable {
+            (PieceStatus::NotWearable, 0.0)
+        } else if !self.disk {
+            (PieceStatus::NotDisk, 0.0)
+        } else {
+            (PieceStatus::Ok, self.area_mm2)
+        }
+    }
 }
 
 /// Counts of one region for its Euler characteristic.
@@ -401,6 +413,8 @@ pub struct PieceScene {
     pos_revision: Option<u32>,
 
     states: Vec<PieceState>,
+    /// The buffer of the next.
+    states_next: Vec<PieceState>,
     /// What the statuses were resolved for: cut, body and whether the mesh could be used.
     states_for: Option<(u64, Option<u32>, bool)>,
     /// Grows when a piece changes region or status, or the regions change.
@@ -465,6 +479,7 @@ impl PieceScene {
             nrm: Vec::new(),
             pos_revision: None,
             states: Vec::new(),
+            states_next: Vec::new(),
             states_for: None,
             layout: 0,
             hems: Vec::new(),
@@ -991,7 +1006,11 @@ impl PieceScene {
             before.held = true;
             before.centre = self.whole.take();
             if before.centre.is_some() {
-                std::mem::swap(&mut before.mesh, &mut self.mesh);
+                if before.copied {
+                    before.mesh.clone_from(&self.mesh);
+                } else {
+                    std::mem::swap(&mut before.mesh, &mut self.mesh);
+                }
                 before.owners.clear();
                 before.owners.extend(self.regions.iter().map(|r| r.owner));
             }
@@ -999,15 +1018,32 @@ impl PieceScene {
         self.whole = Some(centre);
     }
 
+    /// Whether two pieces are in one area.
+    pub(super) fn has_twins(&self) -> bool {
+        let twin = |s: &PieceState| matches!(s.status, PieceStatus::Twin { .. });
+        self.states.iter().any(twin)
+    }
+
+    /// Whether piece `id` is in one area with another.
+    pub(super) fn shares_area(&self, id: PieceId) -> bool {
+        self.region(id).is_some_and(|region| {
+            let mut others = self.states.iter().filter(|s| s.id != id);
+            others.any(|s| s.region == region)
+        })
+    }
+
     /// Whether the middle line cut the last cut.
     pub(super) fn cuts_centre(&self) -> bool {
         self.whole == Some(true)
     }
 
-    /// The area of `region` on the body, mm², if it has no piece and can be one.
+    /// The area of `region` on the body, mm², if it has no piece and holds no more of head, hands and
+    /// feet than a piece may. Mostly there it is no less a part of the piece it was cut off, and makes one
+    /// that says it cannot be worn ([`PieceStatus::NotWearable`]): its cloth does not go without a word.
     pub(super) fn free_region(&self, region: u32) -> Option<f64> {
         let region = self.regions.get(region as usize)?;
-        (region.owner.is_none() && region.wearable).then_some(region.area_mm2)
+        let on_body = region.blocked_mm2 <= NOT_WEARABLE_TOLERANCE_MM2;
+        (region.owner.is_none() && on_body).then_some(region.area_mm2)
     }
 
     /// Where vertex `v` of the cut is on the body.
@@ -1354,10 +1390,9 @@ impl PieceScene {
         for region in &mut self.regions {
             region.owner = None;
         }
-        let mut statuses = false;
-        let mut layout = self.states.len() != pieces.len();
-        self.states.truncate(pieces.len());
-        for (i, (&id, &seed)) in pieces.ids().iter().zip(pieces.seeds()).enumerate() {
+        let mut next = std::mem::take(&mut self.states_next);
+        next.clear();
+        for (&id, &seed) in pieces.ids().iter().zip(pieces.seeds()) {
             let region = if usable {
                 body.surface_point(seed)
                     .and_then(|p| self.mesh.region_at(p))
@@ -1373,36 +1408,25 @@ impl PieceScene {
                         (PieceStatus::Twin { of }, 0.0)
                     } else {
                         r.owner = Some(id);
-                        if !r.wearable {
-                            (PieceStatus::NotWearable, 0.0)
-                        } else if !r.disk {
-                            (PieceStatus::NotDisk, 0.0)
-                        } else {
-                            (PieceStatus::Ok, r.area_mm2)
-                        }
+                        r.state()
                     }
                 }
             };
-            let state = PieceState {
+            next.push(PieceState {
                 id,
                 seed,
                 region: region.unwrap_or(NONE),
                 status,
                 area_mm2,
-            };
-            match self.states.get_mut(i) {
-                Some(slot) if *slot == state => {}
-                Some(slot) => {
-                    layout |= slot.id != id || slot.region != state.region || slot.status != status;
-                    statuses = true;
-                    *slot = state;
-                }
-                None => {
-                    statuses = true;
-                    self.states.push(state);
-                }
-            }
+            });
         }
+        let same = |a: &PieceState, b: &PieceState| {
+            a.id == b.id && a.region == b.region && a.status == b.status
+        };
+        let statuses = self.states != next;
+        let layout = self.states.len() != next.len()
+            || !self.states.iter().zip(&next).all(|(a, b)| same(a, b));
+        self.states_next = std::mem::replace(&mut self.states, next);
         if layout {
             self.layout += 1;
         }

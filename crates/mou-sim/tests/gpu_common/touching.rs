@@ -13,7 +13,9 @@
 )]
 
 use glam::Vec3;
-use mou_sim::cpu::{CLOTH_THICKNESS_MM, Fabric, NoCollider, PlaneCollider, Settings, State};
+use mou_sim::cpu::{
+    CLOTH_THICKNESS_MM, FOLD_GROWTH, Fabric, NoCollider, PlaneCollider, Settings, State,
+};
 use mou_sim::gpu::cells::PARAMS_BYTES;
 use mou_sim::gpu::solver::{self, Passes, Solver, SolverBindings, Touching};
 use mou_sim::gpu::touch::{
@@ -56,6 +58,27 @@ fn tuned(rig: Rig) -> Rig {
     let mut rig = rig.with_edges();
     rig.tuning = TouchTuning::GPU;
     rig
+}
+
+/// The strip folded in a U after 90 steps of the oracle, the half on the floor pinned. Its fold
+/// pressed shut, as these scenes were measured: the cloth is not whole while it is laid
+/// (`cpu_touch::pressed`). From there on it is whole, and its fold is pushed open.
+fn laid_u(fabric: &Fabric, settings: &Settings) -> (Rig, State) {
+    let pressed = Settings {
+        growth: 0.99 * FOLD_GROWTH,
+        ..*settings
+    };
+    let mut rig = tuned(u_fold(CLOTH_THICKNESS_MM, 6.0, fabric));
+    let mut state = rig.state();
+    for _ in 0..90 {
+        rig.step(&mut state, fabric, &pressed, &FLOOR, TOUCH_REFRESH_GPU);
+    }
+    for v in 0..state.len() {
+        if state.pos[v].y < CLOTH_THICKNESS_MM + 0.5 {
+            state.pin(v);
+        }
+    }
+    (rig, state)
 }
 
 /// The scenes of the plan (AC-T02) and the two ridges that cross, each after enough steps
@@ -104,16 +127,7 @@ pub fn cases() -> Vec<Case> {
         settings,
     });
 
-    let mut rig = tuned(u_fold(CLOTH_THICKNESS_MM, 6.0, &fabric));
-    let mut state = rig.state();
-    for _ in 0..90 {
-        rig.step(&mut state, &fabric, &settings, &FLOOR, TOUCH_REFRESH_GPU);
-    }
-    for v in 0..state.len() {
-        if state.pos[v].y < CLOTH_THICKNESS_MM + 0.5 {
-            state.pin(v);
-        }
-    }
+    let (rig, state) = laid_u(&fabric, &settings);
     out.push(Case {
         name: "U",
         rig,

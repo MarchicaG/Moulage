@@ -224,7 +224,7 @@ fn a_ring_and_a_refusal() {
     has(
         &said,
         &[
-            "its finished length is 80.1 cm, closed in a ring.",
+            "its finished length is 77.5 cm, closed in a ring.",
             "Tip: this edge is very curved, and a straight waistband may stand away from the body \
              at the top. Try it in a toile first; if it does not lie close to the body, make it \
              narrower or draw it shaped, as a piece of the garment.",
@@ -251,7 +251,7 @@ fn the_way_in() {
     let at_once = [
         (
             "abito",
-            "You put it on over your head. Opening at the centre back, 55 cm.",
+            "You step into it, feet first. Opening at the centre back, 55 cm.",
         ),
         (
             "pantaloni",

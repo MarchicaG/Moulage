@@ -42,7 +42,7 @@ for (const { name, viewport } of [
     await unfold(page, 'zip-switch');
     const help = page.locator('[data-testid="zip-help"], [data-testid="slit-help"]').first();
     // The dress opens at the back by itself, and a zip chosen elsewhere would close it: refused, with what to do first.
-    await expect(help).toContainText('which now opens at the centre back. Put a zip there first, then this one.');
+    await expect(help).toContainText('The garment opens at the centre back. A zip here would take the place of that opening, and you could not get in. Put a zip there first, then this one.');
     await dispatch(page, { type: 'setZip', curve: BACK, on: true, gesture: 9003 });
     await expect(help).toContainText('takes the flounce off the pattern. “Undo” puts everything back.');
     await expect(help).toBeInViewport();
@@ -115,7 +115,7 @@ for (const { name, viewport } of [
     await expect.poll(() => problem(page)).not.toBeNull();
     await expect(page.getByTestId('ready-off')).toHaveText(/^The flounce is not on the pattern now\. /);
     // The other finish of the neckline takes the collar's place: told, not an alarm.
-    await expect(help).toContainText('Facing: takes the collar off the pattern.');
+    await expect(help).toContainText('Bias or facing: takes the collar off the pattern.');
     await frames(page, 8);
     await page.screenshot({ path: `test-results/losses-collar-${name}-after.png` });
 

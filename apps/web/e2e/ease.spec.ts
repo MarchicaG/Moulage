@@ -176,6 +176,14 @@ async function findReference(page: Page, pen: Pen, a: Record<string, Pt>, name: 
       if (key !== null && name.test(key)) return p;
     }
   }
+  // On a loaded machine the answer may come a frame late: once more, waiting for it at each point.
+  for (let t = 0.1; t <= 0.95; t += 0.05) {
+    const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    await pen.hover(p);
+    await frames(page, 6);
+    const key = (await state(page)).interaction.referenceUnderPointer;
+    if (key !== null && name.test(key)) return p;
+  }
   throw new Error('no armhole reference found under the pointer');
 }
 

@@ -11,7 +11,7 @@ describe('the lists for the keyboard', () => {
     const [group] = edgeChoices(pattern, []);
     expect(group?.piece).toBe(3);
     expect(group?.edges.map((e) => e.curve)).toEqual([1, 2]);
-    expect(group?.edges[0]?.text).toContain('200 mm');
+    expect(group?.edges[0]?.text).toContain('20 cm');
     expect(edgeChoices(null, [])).toEqual([]);
   });
 

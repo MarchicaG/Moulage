@@ -642,14 +642,13 @@ fn border(
 ) -> Result<(), FlounceProblem> {
     let rings = &work.rings;
     let edges = rings.edges_of(ring);
-    let banded = bands.bands().iter().filter(|b| b.problem.is_none());
-    let mut banded = banded.flat_map(|b| &b.edges);
-    if banded.any(|b| edges.iter().any(|e| same_edge(b, e))) {
-        return Err(FlounceProblem::Band);
-    }
     let mut cuffed = bands.held_cuffs().flat_map(|c| &c.band.edges);
     if cuffed.any(|b| edges.iter().any(|e| same_edge(b, e))) {
         return Err(FlounceProblem::Cuff);
+    }
+    let mut banded = bands.taken_edges();
+    if banded.any(|b| edges.iter().any(|e| same_edge(b, e))) {
+        return Err(FlounceProblem::Band);
     }
     if input.collars.collared(small(ring)) {
         return Err(FlounceProblem::Collar);

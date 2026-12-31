@@ -11,6 +11,9 @@
 //! none is put ([`CuffChip::most_mm`]). Anything that would leave a drag half way first ends it
 //! ([`Engine::settle_cuff`]). The exact place is kept here for the session.
 //!
+//! An end with an elastic in its hem takes no cuff: it is not offered there, and the command does
+//! nothing until the elastic is taken off, which may be in the same step.
+//!
 //! A sleeve that was let down past its line is as long as that: the cuff takes its height off the
 //! lengthening first, and only for what is left does the line go up. So on a file opened again a cuff
 //! with a lengthening under its line goes back into it, and the sleeve ends in the same place.
@@ -295,6 +298,9 @@ impl Engine {
             return;
         }
         let before = self.doc.edges.bands().cuff(curve);
+        if before.is_none() && mm.is_some() && self.elastic_ends(curve) {
+            return;
+        }
         let same = |open: &Open| open.gesture == gesture && open.curve == curve;
         if !self.cuffs.open.as_ref().is_some_and(same) {
             self.settle_cuff();
@@ -479,6 +485,13 @@ impl Engine {
         (!wide).then_some(why)
     }
 
+    /// Whether the end of the sleeve along `curve` has an elastic in its hem.
+    fn elastic_ends(&mut self, curve: CurveId) -> bool {
+        self.scene.pattern.sleeve_end(curve, &mut self.cuffs.end);
+        let bands = self.doc.edges.bands();
+        (self.cuffs.end.iter()).any(|&c| bands.elastic(c).is_some())
+    }
+
     /// Reads the lines and the nodes of the end of the sleeve `curve` is of, and of its seams.
     fn read_end(&mut self, curve: CurveId) {
         let CuffLines {
@@ -545,9 +558,11 @@ impl Engine {
         let mut cuffs = self.cuffs.end.iter();
         let cuff = cuffs.find_map(|&c| Some((c, bands.cuff(c)?)));
         let end = !self.cuffs.end.is_empty();
+        let cuffs_elastic = (self.cuffs.end.iter()).any(|&c| bands.elastic(c).is_some());
         let (curve, mm) = match cuff {
             Some((curve, mm)) => (curve, Some(mm)),
-            None if end => (selected, None),
+            // One or the other: with an elastic in the hem no cuff is offered.
+            None if end && !cuffs_elastic => (selected, None),
             None => return None,
         };
         // While the height is dragged the line is where the height before put it.

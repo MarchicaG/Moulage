@@ -61,6 +61,8 @@ pub struct EntryNote {
     pub have_mm: f64,
     /// `need_mm` is that of the shoulders with the arms.
     pub shoulders: bool,
+    /// It has an opening: `have_mm` is with it undone.
+    pub opened: bool,
     /// With a "no", what to open; `None` if no opening is enough.
     pub remedy: Option<EntryRemedy>,
     /// The second seam to open, where one is not enough.
@@ -210,15 +212,25 @@ fn just_text(note: &EntryNote, at: EntryPlace, lang: Lang) -> String {
     let how = match (lang, have >= need, note.shoulders) {
         (Lang::En, true, _) => "It goes on with little room to spare",
         (Lang::En, false, true) => "It goes on one arm at a time",
-        (Lang::En, false, false) => "It takes a little effort, but the fabric gives",
+        (Lang::En, false, false) => "It is snug but it goes on, because the fabric gives",
         (Lang::It, true, _) => "Passa con poco spazio",
         (Lang::It, false, true) => "Passa un braccio alla volta",
-        (Lang::It, false, false) => "Passa con un po' di fatica, ma il tessuto cede",
+        (Lang::It, false, false) => "È giusto ma si infila, perché il tessuto cede",
     };
     let measures = match (lang, note.shoulders) {
         (_, true) => measure_text(note, at, lang),
-        (Lang::En, false) => format!("{what} {have} cm and has to go past {need} cm."),
-        (Lang::It, false) => format!("{what} {have} cm e deve passare su {need} cm."),
+        (Lang::En, false) => {
+            let undone = if note.opened {
+                "with the opening undone, "
+            } else {
+                ""
+            };
+            format!("{undone}{what} {have} cm, for the {need} cm that go through it.")
+        }
+        (Lang::It, false) => {
+            let undone = if note.opened { "da aperto, " } else { "" };
+            format!("{undone}{what} {have} cm, per i {need} cm che ci passano.")
+        }
     };
     format!("{how}: {measures}")
 }
@@ -594,6 +606,7 @@ mod tests {
             need_mm: 962.0,
             have_mm: 704.0,
             shoulders: false,
+            opened: false,
             remedy: None,
             also: None,
             widen: [None; ENTRY_PLACES],
@@ -638,19 +651,24 @@ mod tests {
         (just.have_mm, just.need_mm) = (930.0, 938.0);
         assert_eq!(
             alone(&just, "", &none(), Lang::It).0,
-            "Si infila dai piedi. Passa con un po' di fatica, ma il tessuto cede: la vita \u{E8} \
-             93 cm e deve passare su 94 cm."
+            "Si infila dai piedi. È giusto ma si infila, perché il tessuto cede: la vita \u{E8} \
+             93 cm, per i 94 cm che ci passano."
         );
         assert_eq!(
             alone(&just, "", &none(), Lang::En).0,
-            "You step into it, feet first. It takes a little effort, but the fabric gives: the \
-             waist is 93 cm and has to go past 94 cm."
+            "You step into it, feet first. It is snug but it goes on, because the fabric \
+             gives: the waist is 93 cm, for the 94 cm that go through it."
         );
-        just.have_mm = 942.0;
+        just.opened = true;
+        let said = alone(&just, "", &none(), Lang::En).0;
+        assert!(said.contains("gives: with the opening undone, the waist is 93 cm"));
+        let said = alone(&just, "", &none(), Lang::It).0;
+        assert!(said.contains("cede: da aperto, la vita"));
+        (just.opened, just.have_mm) = (false, 942.0);
         assert_eq!(
             alone(&just, "", &none(), Lang::It).0,
-            "Si infila dai piedi. Passa con poco spazio: la vita \u{E8} 94 cm e deve passare su 94 \
-             cm."
+            "Si infila dai piedi. Passa con poco spazio: la vita \u{E8} 94 cm, per i 94 cm \
+             che ci passano."
         );
     }
 

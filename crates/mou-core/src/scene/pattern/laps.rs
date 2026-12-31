@@ -19,7 +19,7 @@ use mou_pattern::lap::{
     match_corners,
 };
 use mou_pattern::outline::{CentreKind, PatternPiece};
-use mou_pattern::seams::{SeamKind, SeamSide, SeamStep, SeamTable, StepKind};
+use mou_pattern::seams::{SeamSide, SeamStep, SeamTable, sew_last};
 use mou_pattern::sheet::CentreSide;
 
 use super::{
@@ -316,7 +316,7 @@ impl PatternScene {
 
     /// Every lap that is planned, its facing and the cut line of its piece; or the first row that
     /// has one that cannot be cut, and why.
-    fn cut_all(&mut self, state: &mut LapState) -> Result<(), (u32, LapProblem)> {
+    pub(super) fn cut_all(&mut self, state: &mut LapState) -> Result<(), (u32, LapProblem)> {
         let LapState {
             next,
             joins,
@@ -395,7 +395,7 @@ impl PatternScene {
         let faced = !self.facings.parts().is_empty()
             || !self.laps.set.parts().is_empty()
             || !self.flies.set.parts().is_empty();
-        let banded = !self.bands.parts().is_empty();
+        let banded = self.bands.parts().iter().any(|p| !p.casing);
         if !faced && !banded && self.collars.set.parts().is_empty() {
             return None;
         }
@@ -411,7 +411,8 @@ impl PatternScene {
         let collars = self.collars.set.parts().iter();
         let collars = collars.map(|p| Interfaced::new(&p.cut, 1, false));
         // A cuff is cut for each sleeve.
-        let bands = self.bands.parts().iter();
+        // A casing gathers with its elastic: it has none.
+        let bands = self.bands.parts().iter().filter(|p| !p.casing);
         let bands = bands.map(|p| Interfaced::new(&p.cut, times(p.cuff), true));
         let all = borders
             .chain(fronts)
@@ -737,16 +738,19 @@ fn caught(set: &LapSet) -> impl Iterator<Item = u32> + Clone + '_ {
 }
 
 /// Puts the seams that take the end of a row of buttons after the others, before the hem, as the PDF
-/// does: the two fronts are finished and one over the other by then.
-pub(super) fn caught_last(set: &LapSet, seams: &SeamTable, steps: &mut [SeamStep]) {
-    if caught(set).next().is_none() {
-        return;
-    }
-    let catches = |s: &SeamStep| {
-        let mut own = s.seams.clone().filter_map(|n| seams.seams.get(n as usize));
-        own.any(|s| s.kind == SeamKind::Join && caught(set).any(|c| c == s.label))
-    };
-    steps.sort_by_key(|s| (s.kind == StepKind::Hem, catches(s)));
+/// does ([`sew_last`]): the two fronts are finished and one over the other by then.
+pub(super) fn caught_last(
+    set: &LapSet,
+    seams: &SeamTable,
+    crotch: Option<u32>,
+    steps: &mut [SeamStep],
+) {
+    sew_last(
+        seams,
+        |label| caught(set).any(|c| c == label),
+        crotch,
+        steps,
+    );
 }
 
 /// The centre whose two buttoned sides a waistband goes over, sewn to both as one piece: the first,
@@ -776,7 +780,8 @@ pub(super) fn crossed_centre(
 /// one over the other, tacked: a step of its own. And one at the end, for the buttonholes and the buttons.
 pub(super) fn lap_steps(set: &LapSet, facings: &FacingSet, sewing: &mut Vec<SewingStepView>) {
     use SewingStepKind::{
-        Band, Bias, Close, Facing, Gathered, Hem, OpenEdges, Overlap, Seam, Slit, WaistStrip, Zip,
+        Band, Bias, Close, Elastic, Facing, Gathered, Hem, OpenEdges, Overlap, Seam, Slit,
+        WaistStrip, Zip,
     };
     let step = |kind, label, count| SewingStepView {
         kind,
@@ -786,6 +791,7 @@ pub(super) fn lap_steps(set: &LapSet, facings: &FacingSet, sewing: &mut Vec<Sewi
         closure: None,
         place: None,
         bias: None,
+        elastic: None,
     };
     let catches = |s: &SewingStepView| {
         matches!(s.kind, Seam | Gathered | Close)
@@ -805,7 +811,7 @@ pub(super) fn lap_steps(set: &LapSet, facings: &FacingSet, sewing: &mut Vec<Sewi
         let after = |s: &SewingStepView| {
             let finish = matches!(
                 s.kind,
-                Facing | Overlap | OpenEdges | Bias | WaistStrip | Band
+                Facing | Overlap | OpenEdges | Bias | WaistStrip | Band | Elastic
             );
             finish
                 || matches!(s.kind, SewingStepKind::Collar | SewingStepKind::Cuff)

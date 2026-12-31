@@ -1,8 +1,9 @@
-import type { Command, DrapeView, GestureId, PatternView, FlounceChip, FlounceSpec, FlounceView, SelectionView } from '../generated';
+import type { Command, DrapeView, GestureId, PatternView, FlounceChip, FlounceProblem, FlounceSpec, FlounceView, SelectionView } from '../generated';
 import { FLOUNCE_FIRST_DEPTH_MM, FLOUNCE_FIRST_FULLNESS } from '../generated';
 import type { FlounceAxes } from '../input/flounceGesture';
 import { strings } from '../strings';
 import { bandHeight } from './bandLogic';
+import { because } from './elasticLogic';
 import { letterOf } from './patternLogic';
 
 /**
@@ -42,7 +43,7 @@ export const depthText = bandHeight;
 
 export const wavesText = (fullness: number): string => strings.flounce.waves[wavesOf(fullness)];
 
-type Table = Pick<PatternView, 'pieces' | 'flounces' | 'flounceEdges'>;
+type Table = Pick<PatternView, 'pieces' | 'flounces' | 'flounceEdges'> & Partial<Pick<PatternView, 'elastics' | 'elasticEdges'>>;
 
 /** The flounce of the garment if it is on the pattern: what the handles change. */
 export function heldFlounce(pattern: Pick<PatternView, 'flounces'> | null): FlounceView | null {
@@ -58,10 +59,11 @@ export function flounceState(pattern: Table | null, selection: SelectionView | n
   const kinds = pieces.flatMap((p) => p.edges.filter((e) => e.curve === curve).map((e) => e.kind));
   const seam = !kinds.includes('free');
   const own = pattern.flounces?.[0];
+  const why = (problem: FlounceProblem) => (problem === 'band' ? because(pattern, curve, strings.flounce.problem.band) : strings.flounce.problem[problem]);
   const along = (pattern.flounceEdges ?? []).some((e) => pattern.pieces.find((p) => p.id === e.piece)?.edges[e.edge]?.curve === curve);
   if (own !== undefined && (own.curve === curve || along)) {
     const state = { curve: own.curve, on: true, disabled: false, instead: null, seam };
-    if (own.problem !== null) return { ...state, size: '', help: `${strings.flounce.problem[own.problem]} ${strings.flounce.without}`, tone: 'warn' };
+    if (own.problem !== null) return { ...state, size: '', help: `${why(own.problem)} ${strings.flounce.without}`, tone: 'warn' };
     const size = `${depthText(own.depthMm)} · ${wavesText(own.fullness)}`;
     const tight = own.fullness < own.askedFullness - 0.05;
     return { ...state, size, help: tight ? strings.flounce.tight : place === 'lines' ? strings.flounce.onBody : strings.flounce.drag, tone: 'info' };
@@ -71,7 +73,7 @@ export function flounceState(pattern: Table | null, selection: SelectionView | n
   if (own?.problem === null) return { ...off, disabled: true, instead: null, help: strings.flounce.elsewhere.replace('{l}', letterOf(own.label)) };
   if (chip?.curve !== curve) return null;
   const instead = own?.curve ?? null;
-  return chip.problem === null ? { ...off, disabled: false, instead, help: strings.flounce.offer } : { ...off, disabled: true, instead, help: strings.flounce.problem[chip.problem] };
+  return chip.problem === null ? { ...off, disabled: false, instead, help: strings.flounce.offer } : { ...off, disabled: true, instead, help: why(chip.problem) };
 }
 
 /** The commands of a tap on the switch: one gesture, so one step of Annulla. */

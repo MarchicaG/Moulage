@@ -37,7 +37,7 @@ describe('la cerniera, a parole', () => {
   it('dove il capo non si infilerebbe più dice dove metterla prima', () => {
     const refused = (opens: number) => zipState(chip({ on: false, labelCm: 0, problem: 'shutOut', opens }));
     expect(refused(CENTRE_BACK)).toMatchObject({ disabled: true, tone: 'warn' });
-    expect(refused(CENTRE_BACK)?.help).toContain('si apre al centro dietro. Metti prima una cerniera lì');
+    expect(refused(CENTRE_BACK)?.help).toContain('Il capo si apre al centro dietro. Una cerniera qui prende il posto di quell’apertura, e non ci si entra più. Metti prima una cerniera lì');
     expect(refused(CENTRE_FRONT)?.help).toContain('si apre al centro davanti.');
   });
 

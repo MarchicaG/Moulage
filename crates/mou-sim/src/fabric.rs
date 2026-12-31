@@ -203,11 +203,14 @@ const LANA: Fabric = Fabric {
     weft: 6.0e5,
     // KES G of worsted suitings 0.6–1.2 gf/(cm·deg): about 0.8, 4.5e4; half of calico.
     bias: 4.5e4,
-    // KES B of worsted suitings 0.08–0.2 gf·cm²/cm; 2.7e4 is 0.28, a third above that range.
+    // KES B of worsted suitings 0.08–0.2 gf·cm²/cm; 2.3e4 is 0.23, a sixth above that range.
     // A choice (D202, D206), not a source: it puts the hem of a worn skirt and the drape of Cusick
     // between those of calico and of silk, which 1.3e4 did not (on the dress wool fell inside
-    // silk). Its bending length is just under 22 mm, a hair below calico's.
-    bend: 2.7e4,
+    // silk). It was 2.7e4 while a crushed thread gave way whatever the bending
+    // (`cpu::BUCKLE_MM2`): wool, whose threads are soft, was crushed where calico folded, and
+    // needed more bending than it has to stand as far out. With 2.7e4 it now falls as calico
+    // does (Cusick 45.9 against 48.6). Its bending length is just under 21 mm, calico's 22.
+    bend: 2.3e4,
     // The scales and the hair of wool hold on skin more than cotton does.
     friction: 0.55,
 };

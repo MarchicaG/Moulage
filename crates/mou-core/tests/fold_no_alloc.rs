@@ -8,6 +8,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/lines.rs"]
 mod lines;
 
@@ -15,9 +17,6 @@ use mou_core::{
     CentreKind, Command, CurveId, CurveKind, EdgeKey, Edit, EditLabel, Engine, GestureId,
     LandmarkKey, Mode, PatternEdgeKind, PatternTarget, PieceId, PointerPhase,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 /// Blocks `i_overlay` may allocate for the union of one cut line (`no_alloc.rs`).
 const UNION_BLOCKS: u64 = 8;
@@ -103,7 +102,10 @@ fn margin_drag(
     (dragged, cut)
 }
 
-#[test]
+fn main() {
+    alone::run(the_table_with_the_mirror_does_not_allocate);
+}
+
 fn the_table_with_the_mirror_does_not_allocate() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let mut engine = Engine::new();

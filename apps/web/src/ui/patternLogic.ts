@@ -1,5 +1,6 @@
 import type { CentreKind, LapProblem, Copies, EdgeEnd, FlattenIssueKind, GatherView, GuideView, Mode, PatternEdgeKind, PatternPieceView, PatternRefusal, PatternView, PieceView, SeamView, SelectionView, SpreadAsk } from '../generated';
 import { CENTRE_BACK } from '../generated';
+import { elasticOn } from './elasticLogic';
 import { fmt } from '../i18n';
 import { strings } from '../strings';
 import { cssColor, pieceLabel } from './piecesLogic';
@@ -583,7 +584,7 @@ export function selectedLetters(pattern: Pick<PatternView, 'pieces' | 'seams'> |
  * edge selected. Of a hem lengthened, how much.
  */
 export function edgeReadout(
-  pattern: Pick<PatternView, 'pieces' | 'seams' | 'laps'>,
+  pattern: Pick<PatternView, 'pieces' | 'seams' | 'laps' | 'elastics' | 'elasticEdges'>,
   paths: readonly PiecePath[],
   selection: SelectionView | null,
 ): string | null {
@@ -616,11 +617,33 @@ export function edgeReadout(
         ? strings.table.seamName(letters)
         : strings.table.freeName;
   const length = edges.reduce((sum, { e }) => sum + (e.kind === 'dart' ? 0 : e.lenMm), 0) || first.e.lenMm;
-  const parts = [name.trim(), `${Math.round(length)} mm`];
-  if (first.e.kind !== 'dart' && first.e.kind !== 'fold') parts.push(strings.table.allowance(Math.round(first.e.allowanceMm)));
-  if (isHem && first.e.dropMm > 0) parts.push(strings.table.hemDrop(Math.round(first.e.dropMm)));
-  parts.push(...spreadParts(edges.map(({ e }) => e), isHem, spreadRefusedOn(pattern.pieces, selection.curve)));
+  // In centimetres and with what the edge does, for who has a tape measure and no words of pattern making.
+  const parts = [name.trim(), fmt.cm(length)];
+  if (first.e.kind !== 'dart' && first.e.kind !== 'fold') parts.push(strings.table.allowance(fmt.cm(first.e.allowanceMm)));
+  if (isHem && first.e.dropMm > 0) parts.push(strings.table.hemDrop(fmt.cm(first.e.dropMm)));
+  // What an elastic opens and draws in is the sentence of its row.
+  if (elasticOn(pattern, selection.curve) === null) parts.push(...spreadParts(edges.map(({ e }) => e), isHem, spreadRefusedOn(pattern.pieces, selection.curve)));
   return parts.join(' · ');
+}
+
+/** The grip of a hem is this far from its line, and this wide with its ring, px on screen. */
+const HEM_GRIP_OFF_PX = 22;
+const HEM_GRIP_R_PX = 14;
+
+/**
+ * Where the grip of a hem goes, mm on the table: just outside the hem line, or just inside it where outside it would
+ * cover the name of a piece (`names`, px on screen): the pieces laid on the sheets lie close to one another. `null`
+ * for a piece without a hem.
+ */
+export function hemGripAt(piece: Pick<PiecePath, 'atMm' | 'edges' | 'hem'>, scale: number, names: readonly ScreenRect[] = []): [number, number] | null {
+  const hem = piece.hem === null ? undefined : piece.edges[piece.hem];
+  if (hem === undefined) return null;
+  const at = (side: 1 | -1): [number, number] => [piece.atMm[0] + hem.mid[0] - (side * hem.inward[0] * HEM_GRIP_OFF_PX) / scale, piece.atMm[1] + hem.mid[1] - (side * hem.inward[1] * HEM_GRIP_OFF_PX) / scale];
+  const covers = ([x, y]: [number, number]) => names.some((r) => rectsTouch([x * scale - HEM_GRIP_R_PX, y * scale - HEM_GRIP_R_PX, x * scale + HEM_GRIP_R_PX, y * scale + HEM_GRIP_R_PX], r, 0));
+  const outside = at(1);
+  if (!covers(outside)) return outside;
+  const inside = at(-1);
+  return covers(inside) ? outside : inside;
 }
 
 /** A ratio for a sentence, one decimal ("1.6", "2.0"), two when one would round it to 1 ("1.05"). */
@@ -661,8 +684,8 @@ export function spreadRefusedOn(pieces: readonly Pick<PatternPieceView, 'refused
 }
 
 /**
- * What the readout of an opened edge adds: "aperto ×2,0", "+310 mm" (what the stretches gained over their length before), on a
- * hem the fan of the piece in degrees and the name the garment's turn has, "ventaglio 45° · mezza ruota", and the gathering.
+ * What the readout of an opened edge adds: "si apre di 31 cm (×2,0)" (what the stretches gained over their length before), on a
+ * hem the fan of the piece in degrees and the name the garment's turn has, "a ventaglio di 45° · mezza ruota", and the gathering.
  * Nothing at ×1; a refused opening says what was asked and that it does not fit.
  */
 export function spreadParts(
@@ -676,7 +699,7 @@ export function spreadParts(
   if (opened.length === 0) return [];
   const ratio = Math.max(...opened.map((e) => e.spread));
   const added = opened.reduce((sum, e) => sum + (e.lenMm - e.lenMm / e.spread), 0);
-  const parts = [strings.table.spreadReadout(ratioText(ratio)), strings.table.spreadAdded(Math.round(added))];
+  const parts = [strings.table.spreadOpens(fmt.cm(added), ratioText(ratio))];
   const turn = Math.max(...opened.map((e) => e.turnDeg));
   if (isHem && turn > 0) {
     parts.push(strings.table.fan(degText(turn)));
@@ -684,7 +707,7 @@ export function spreadParts(
     if (name !== null) parts.push(name);
   }
   const gather = opened.find((e) => e.gather !== null)?.gather;
-  if (gather != null) parts.push(gatherText(gather));
+  if (gather != null) parts.push((gather.ease ? strings.table.eases : strings.table.gathers)(fmt.num(Math.round(gather.fromMm) / 10), fmt.cm(gather.toMm)));
   return parts;
 }
 
@@ -759,10 +782,12 @@ export function statusLine(
   const selectedId = selection?.type === 'piece' ? selection.id : selection?.type === 'edge' ? selection.piece : null;
   const ordered = [...pattern].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
   const say = (p: PatternPieceView, text: string): string => {
-    // A `snug` text already says how much it pulls: only what it has to spare is added, when that is much.
+    // A `snug` text already says how much it pulls: only what it has to spare is added, when that is much. It is
+    // somewhere else on the piece, and the text ends with what to do: a sentence of its own, not a bracket after it.
     const snug = p.issue === 'snug';
-    const t = p.id !== selectedId || (snug && p.loosePct <= 10) ? '' : strainText(snug ? { ...p, tightPct: 0 } : p);
     const words = text.replace('{n}', String(Math.round(p.tightPct)));
+    if (snug) return `${sentence(`${pieceLabel(pieces, p.id)}: ${words}`)}${p.id === selectedId && p.loosePct > 10 ? ` ${strings.table.spareElsewhere(Math.round(p.loosePct))}` : ''}`;
+    const t = p.id !== selectedId ? '' : strainText(p);
     return sentence(`${pieceLabel(pieces, p.id)}: ${t === '' ? words : `${words.replace(/\.$/, '')} (${t})`}`);
   };
   // What the core could not do comes first: it is what the user is doing now.

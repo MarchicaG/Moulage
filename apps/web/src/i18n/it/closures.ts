@@ -24,7 +24,7 @@ export const closures = {
       band: 'Il bordo in fondo ha un cinturino: uno spacco lì non si può aprire.',
       buttons: 'Su questo centro ci sono i bottoni, quindi la lampo non ci sta: scegli un’altra cucitura.',
       /** `{p}`: where the garment opens now, one of `place`. */
-      shutOut: 'Con la cerniera solo qui il capo non si infila più: adesso si apre{p}. Metti prima una cerniera lì, poi questa.',
+      shutOut: 'Il capo si apre{p}. Una cerniera qui prende il posto di quell’apertura, e non ci si entra più. Metti prima una cerniera lì, poi questa.',
       unsewn: 'La sua linea non cuce più due pezzi: rimetti il pezzo o la cucitura che manca, o spegni la cerniera.',
     } satisfies Record<ClosureProblem, string>,
     step: 'Monta la cerniera',

@@ -6,6 +6,9 @@
 
 #![allow(clippy::cast_precision_loss)]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use glam::{DVec2, DVec3};
 use mou_pattern::flounce::{FlounceInput, FlouncePiece, flounce};
 use mou_pattern::outline::PatternPiece;
@@ -18,12 +21,12 @@ use mou_sim::mesh::{Diagonals, GRAIN_UP, MeshInput, MeshWorkspace, SimMesh, mesh
 use mou_sim::place::Placed;
 use mou_sim::sew::{Attach, SewPiece, Sewing, sew_attached};
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 const STEP_MM: f64 = 15.0;
 
-#[test]
+fn main() {
+    alone::run(a_flounce_made_again_allocates_nothing);
+}
+
 fn a_flounce_made_again_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let mut piece = FlouncePiece::new();

@@ -28,7 +28,7 @@ use glam::Vec2;
 use mou_mesh::SurfacePoint;
 use mou_mesh::body::Side;
 
-use super::Engine;
+use super::{Engine, Sections};
 use crate::command::PointerDevice;
 use crate::edit::Dirty;
 use crate::lines::CurveId;
@@ -300,10 +300,18 @@ impl Engine {
         picker.project(point.position(body.topology(), on))
     }
 
-    /// `None` if the mirror can be turned on; otherwise what lies on the right half (for the
-    /// log). Brings the curves up to date first: their paths count.
-    pub(super) fn right_side(&mut self) -> Option<String> {
-        self.sync_scene();
+    /// Says with the lines whether the mirror could be turned on.
+    pub(super) fn refresh_right_half(&mut self) {
+        let on = !self.doc.symmetry && self.right_side().is_some();
+        if self.lines.right_half != on {
+            self.lines.right_half = on;
+            self.to_send.insert(Sections::LINES);
+        }
+    }
+
+    /// `None` if the mirror can be turned on; otherwise what lies on the right half, for the log. For
+    /// curves that are up to date: their paths count.
+    pub(super) fn right_side(&self) -> Option<(&'static str, u32)> {
         let mirror = &self.scene.mirror;
         if !mirror.available() {
             return None;
@@ -312,7 +320,7 @@ impl Engine {
         let lines = &self.doc.lines;
         for (&id, &at) in lines.node_ids().iter().zip(lines.node_anchors()) {
             if mirror.anchor_on_right(topo, at) {
-                return Some(format!("node {} on the right", id.0));
+                return Some(("node", id.0));
             }
         }
         for curve in self.scene.curves.curves() {
@@ -323,12 +331,12 @@ impl Engine {
                 .iter()
                 .any(|p| mirror.path_side(topo, p) == Some(Side::Right));
             if crosses {
-                return Some(format!("curve {} on the right", curve.id().0));
+                return Some(("curve", curve.id().0));
             }
         }
         for piece in self.doc.pieces.iter() {
             if mirror.anchor_on_right(topo, piece.seed) {
-                return Some(format!("piece {} on the right", piece.id.0));
+                return Some(("piece", piece.id.0));
             }
         }
         None

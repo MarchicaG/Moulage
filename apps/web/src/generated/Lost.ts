@@ -12,4 +12,12 @@ zip: boolean,
 /**
  * A zip with its fly.
  */
-fly: boolean, slit: boolean, pocket: boolean, band: boolean, facing: boolean, flounce: boolean, collar: boolean, cuff: boolean, };
+fly: boolean, slit: boolean, pocket: boolean, band: boolean, facing: boolean, flounce: boolean, collar: boolean, cuff: boolean, elastic: boolean, 
+/**
+ * The buttons of a centre that the tap is not about, or that an elastic sews.
+ */
+buttons: boolean, 
+/**
+ * A centre left open, which is sewn.
+ */
+open: boolean, };

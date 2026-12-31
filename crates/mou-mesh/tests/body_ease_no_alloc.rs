@@ -9,6 +9,9 @@
 
 #![cfg(feature = "body")]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use glam::Vec3A;
 use mou_mesh::Bvh;
 use mou_mesh::body::{
@@ -17,9 +20,6 @@ use mou_mesh::body::{
     apply_form, apply_legs, apply_morph,
 };
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 /// The asset under version control.
 const ASSET: &[u8] = include_bytes!("../../../assets/body/female-v1.moubody");
 
@@ -27,7 +27,10 @@ fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(the_ease_does_not_allocate_at_steady_state);
+}
+
 fn the_ease_does_not_allocate_at_steady_state() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let asset = BodyAsset::decode(ASSET).expect("the versioned asset decodes");

@@ -12,7 +12,8 @@ use super::{
 use crate::flounces::{Flounce, FlounceSpec};
 use crate::lines::CurveId;
 use crate::pieces::Edges;
-use crate::scene::bands::{BandWork, BandsInput};
+use crate::scene::bands::{BandSet, BandWork, BandsInput};
+use crate::scene::facings::FacingSet;
 use crate::scene::flounces::FlounceSet;
 use crate::update::{
     BandEdgeView, ExtraKind, FlounceChip, FlounceView, SewingStepKind, SewingStepView, Span,
@@ -37,6 +38,19 @@ impl FlounceState {
     /// Whether there is nothing to find, and there was not.
     pub fn idle(&self, input: &PatternInput<'_>) -> bool {
         input.doc_edges.flounces().is_empty() && self.set.is_empty() && self.next.is_empty()
+    }
+
+    /// The flounce of `edges` on the garment as it is now, with what is sewn to it `found` before.
+    pub fn resolve(
+        &mut self,
+        edges: &Edges,
+        garment: &BandsInput<'_>,
+        found: (&BandSet, &FacingSet),
+        work: &mut BandWork,
+    ) {
+        let asked = edges.flounces().one();
+        let there = (self.next).resolve(asked, edges.closures(), garment, found, work);
+        self.hidden = asked.map(|r| r.on).filter(|_| !there);
     }
 }
 
@@ -216,6 +230,7 @@ pub(super) fn flounce_step(set: &FlounceSet, sewing: &mut Vec<SewingStepView>) {
             closure: None,
             place: None,
             bias: None,
+            elastic: None,
         },
     );
 }

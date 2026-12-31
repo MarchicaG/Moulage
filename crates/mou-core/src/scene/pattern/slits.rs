@@ -176,6 +176,7 @@ pub(super) fn slit_steps(set: &ClosureSet, sewing: &mut Vec<SewingStepView>) {
                 closure: Some(k),
                 place: None,
                 bias: None,
+                elastic: None,
             },
         );
     }

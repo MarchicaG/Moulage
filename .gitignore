@@ -2,6 +2,7 @@
 target/
 node_modules/
 /out/
+.claude/settings.local.json
 dist/
 apps/web/src/wasm/
 test-results/

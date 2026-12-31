@@ -11,6 +11,7 @@ const entry = (over: Partial<EntryView>): EntryView => ({
   needMm: 962,
   haveMm: 704,
   shoulders: false,
+  opened: false,
   ring: [],
   sectionY: null,
   oneShoulder: false,
@@ -80,9 +81,10 @@ describe('ci si entra', () => {
     expect(line({ verdict: 'no', widen, widenZips: 2 })?.text).toMatch(/ Due cerniere bastano solo se allarghi la vita di 23 cm, il capo al seno di 15 cm e lo scollo di 15 cm\.$/);
   });
   it('il giusto e il jersey non sono un no', () => {
-    expect(line({ verdict: 'just', haveMm: 970 })?.text).toBe('Si infila dai piedi. Passa con poco spazio: la vita è 97 cm e deve passare su 96 cm.');
+    expect(line({ verdict: 'just', haveMm: 970 })?.text).toBe('Si infila dai piedi. Passa con poco spazio: la vita è 97 cm, per i 96 cm che ci passano.');
     // Narrower than needed: "passa giusto: 93, ne servono 94" contradicted itself.
-    expect(line({ verdict: 'just', haveMm: 930, needMm: 938 })?.text).toBe("Si infila dai piedi. Passa con un po' di fatica, ma il tessuto cede: la vita è 93 cm e deve passare su 94 cm.");
+    expect(line({ verdict: 'just', haveMm: 930, needMm: 938 })?.text).toBe('Si infila dai piedi. È giusto ma si infila, perché il tessuto cede: la vita è 93 cm, per i 94 cm che ci passano.');
+    expect(line({ verdict: 'just', opened: true, haveMm: 930, needMm: 938 })?.text).toContain('cede: da aperto, la vita è 93 cm');
     expect(line({ verdict: 'stretch', way: 'head', needMm: 920 })?.text).toBe('Dipende da quanto cede il tessuto: la vita è 70 cm, ne servono 92.');
   });
   it('se il numero è delle spalle le nomina', () => {
@@ -92,6 +94,11 @@ describe('ci si entra', () => {
   });
   it('dove il controllo tace, nessuna frase', () => {
     expect(line({ verdict: 'unknown', silence: 'unsure', way: null, at: null })).toBeNull();
+    expect(line({ verdict: 'unknown', silence: 'unsure', way: null, at: null, remedy })).toEqual({
+      tone: 'info',
+      text: 'Potrebbe essere stretto da infilare: con una cerniera ci si entra di sicuro.',
+      action: { curve: 7, text: 'Metti la cerniera', title: '19 cm, cucitura C' },
+    });
     expect(entryLine(null, letter)).toBeNull();
     expect(entryLine({}, letter)).toBeNull();
   });

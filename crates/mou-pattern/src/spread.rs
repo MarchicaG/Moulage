@@ -102,6 +102,21 @@
 //!   piece with itself, on a centre, or on the prolongation of a
 //!   lengthened hem.
 //!
+//! # The waist of a leg
+//!
+//! From the waist of trousers the stretch across is the hem, and slits down to it widen the whole leg.
+//! Trousers that are pulled on are cut otherwise: wider from the waist to the crotch and the same below.
+//! With [`Rigid::rise`] the slits are made so. They hinge on the two lines that leave the ends of the run,
+//! from the height of the crotch up to [`RISE_BEND_SHARE`] of the way to the run: the half of the run next
+//! to a line opens about it, the first slit highest, and a dart that parts the run near its middle parts
+//! the two halves too. So those lines bend there, a little at each hinge, and keep their lengths, as the
+//! others do: a line sewn to another piece, or a centre with a seam; not a fold. A hinge the slit cannot
+//! be made to, on the hollow of the crotch, goes up its line until it can. The part with the leg stays
+//! still: below the lowest hinge nothing moves, to the bit. Where the two halves meet with no dart
+//! between them the edge comes out with a corner (17 degrees on the front of a pair of trousers opened by
+//! 1.4), and is drawn round over [`RISE_ROUND_MM`] on either side: that takes less than a millimetre off
+//! its length, which is measured after.
+//!
 //! # The edge afterwards
 //!
 //! The parts between the slits are stiff, and the edge they carry would
@@ -263,6 +278,12 @@ pub const SLIT_MIN_MM: f64 = 1.0;
 /// that is gathered would not be gathered evenly.
 pub const SLITS_MIN_SHARE: f64 = 0.5;
 
+/// How far up from the crotch to the lowest end of the run the lines beside it bend
+/// ([`Rigid::rise`]).
+pub const RISE_BEND_SHARE: f64 = 0.4;
+
+/// How far on either side of the place where the two halves of a waist meet it is drawn round, mm.
+pub const RISE_ROUND_MM: f64 = 40.0;
 /// With fewer slits than [`SLITS_MIN_SHARE`], tangent of half the widest
 /// angle each opens by for a fan: a degree and a seventh. The hem turns by
 /// that much every [`SLIT_STEP_MM`] or so, which is a curve and no corner.
@@ -330,6 +351,10 @@ pub struct Rigid<'a> {
     /// [`cut_line_with`](crate::allowance::cut_line_with). A pair that is
     /// not two legs of this outline is passed over.
     pub legs: &'a [[u32; 2]],
+    /// How high above the crotch each vertex of the rim is on the body, mm, for a piece of a leg whose
+    /// waist opens ([module docs](self#the-waist-of-a-leg)); empty for anything else. A piece all above
+    /// the crotch opens as if it were empty.
+    pub rise: &'a [f64],
 }
 
 /// What [`spread`] did.
@@ -433,6 +458,8 @@ pub struct SpreadWorkspace {
     pool: Vec<[f64; 2]>,
     /// The slits of the run.
     slits: Vec<Slit>,
+    /// The part with the leg, of a run opened above it ([`Rigid::rise`]).
+    leg: Option<usize>,
     /// The points the edges of the run are redrawn through, in its order,
     /// without the ends of the edges.
     drawn: Vec<Drawn>,
@@ -1761,6 +1788,7 @@ impl SpreadWorkspace {
             if !self.rebuild(work, run) {
                 return Err(SpreadError::Malformed);
             }
+            self.draw_round(work);
             // The rules of the outline, on the points that are returned.
             let contact = contact_of(work, &mut self.hem);
             if before != Contact::Crossing {
@@ -1863,6 +1891,10 @@ impl SpreadWorkspace {
     ) -> Result<(), SpreadError> {
         let count = piece.edges.len();
         let (first, last) = (run[0] as usize, run[1] as usize);
+        self.leg = None;
+        if let Some(split) = self.above_leg(piece, run, rigid) {
+            return self.slits_above_leg(piece, run, split);
+        }
         let [from, until] = self
             .stretch_across(piece, run)
             .ok_or(SpreadError::NoPivot)?;
@@ -1938,7 +1970,22 @@ impl SpreadWorkspace {
         }
         let fans = settle(&mut self.wants, across_len, &mut self.pool);
         self.fan_out(piece, across_len, fans);
-        // The slits that can be made.
+        self.make_slits(piece, across_len, None)?;
+        // Hinges that would fall on each other: no stretch to speak of.
+        if step * across_len / run_len < HINGE_ROOM_MM {
+            return Err(SpreadError::NoPivot);
+        }
+        Ok(())
+    }
+
+    /// The slits of [`Self::starts`] to the hinges of [`Self::wants`], along `total` mm, that can be made. The
+    /// leg is after those of the first `parted`.
+    fn make_slits(
+        &mut self,
+        piece: &PatternPiece,
+        total: f64,
+        parted: Option<usize>,
+    ) -> Result<(), SpreadError> {
         self.slits.clear();
         self.drawn.clear();
         self.few = false;
@@ -1950,7 +1997,10 @@ impl SpreadWorkspace {
                 .count();
             let made_before = self.slits.len();
             for k in at..at + n {
-                if let Some(slit) = self.slit_to(piece, across_len, self.starts[k], self.wants[k]) {
+                if parted == Some(k) {
+                    self.leg = Some(self.slits.len());
+                }
+                if let Some(slit) = self.slit_to(piece, total, self.starts[k], self.wants[k]) {
                     self.slits.push(slit);
                 }
             }
@@ -1967,11 +2017,227 @@ impl SpreadWorkspace {
             }
             at += n;
         }
-        // Hinges that would fall on each other: no stretch to speak of.
-        if step * across_len / run_len < HINGE_ROOM_MM {
-            return Err(SpreadError::NoPivot);
+        if parted == Some(at) {
+            self.leg = Some(self.slits.len());
         }
         Ok(())
+    }
+
+    /// Puts in [`Self::across`] what the slits of `run` hinge on above the leg, and returns from which
+    /// segment on it is beside the start of the run; `None` with no [`Rigid::rise`], or for a piece all above
+    /// the crotch.
+    fn above_leg(
+        &mut self,
+        piece: &PatternPiece,
+        run: [u32; 2],
+        rigid: Rigid<'_>,
+    ) -> Option<usize> {
+        let (rise, edges) = (rigid.rise, &piece.edges);
+        if rise.is_empty() {
+            return None;
+        }
+        let ring = piece.points.len() - 1;
+        let high = |q: usize| rise[piece.rim_at[q % ring] as usize % rise.len()];
+        let edge_of = |q: usize| edges.partition_point(|e| e.line.end as usize - 1 <= q);
+        let start = edges[run[0] as usize].line.start as usize;
+        let end = edges[run[1] as usize].line.end as usize - 1;
+        let top = RISE_BEND_SHARE * high(start).min(high(end));
+        // A centre goes to its end, under the body; any other line to the height of the crotch.
+        let above = |q: usize| {
+            let e = edge_of(q);
+            centre_of(rigid, e).is_some() || high(q).min(high(q + 1)) >= 0.0
+        };
+        let count = (start + ring - end) % ring;
+        let after = (0..count).take_while(|k| above((end + k) % ring)).count();
+        let before = (0..count - after)
+            .take_while(|k| above((start + ring - 1 - k) % ring))
+            .count();
+        if after + before >= count {
+            return None;
+        }
+        self.across.clear();
+        let (mut total, mut split) = (0.0, 0);
+        for k in (0..after).chain(count - before..count) {
+            let q = (end + k) % ring;
+            let e = edge_of(q);
+            let fold = centre_of(rigid, e) == Some(CentreKind::Fold);
+            let rigid = self.lip[e] || fold || edges[e].kind == RimKind::Dart;
+            let len = segment(piece, q);
+            if rigid || !body(piece, e).contains(&q) || high(q).max(high(q + 1)) > top || len <= 0.0
+            {
+                continue;
+            }
+            self.across.push(Across {
+                seg: small(q),
+                edge: small(e),
+                before: total,
+                len,
+            });
+            total += len;
+            if k < after {
+                split = self.across.len();
+            }
+        }
+        Some(split)
+    }
+
+    /// [`Self::find_slits`] with the hinges of [`Self::above_leg`], those from segment `from_start` on
+    /// beside the start of the run.
+    fn slits_above_leg(
+        &mut self,
+        piece: &PatternPiece,
+        run: [u32; 2],
+        from_start: usize,
+    ) -> Result<(), SpreadError> {
+        let count = piece.edges.len();
+        let (first, last) = (run[0] as usize, run[1] as usize);
+        let total: f64 = self.across.iter().map(|s| s.len).sum();
+        let split: f64 = self.across[from_start..].iter().map(|s| s.len).sum();
+        let body_len = |e: usize| body(piece, e).map(|q| segment(piece, q)).sum::<f64>();
+        let span = (last + count - first) % count;
+        let run_edges = move || (0..=span).map(move |k| (first + k) % count);
+        let run_len: f64 = (run_edges().filter(|&e| self.open[e])).map(body_len).sum();
+        if !(total > 0.0 && run_len > 0.0) {
+            return Err(SpreadError::NoPivot);
+        }
+        // Where the run is parted: at its middle, or at the dart nearest to it.
+        let mut half = 0.5;
+        let (mut offset, mut nearest) = (0.0, 0.25);
+        for e in run_edges().filter(|&e| self.open[e]) {
+            offset += body_len(e) / run_len;
+            if (offset - 0.5_f64).abs() < nearest {
+                (half, nearest) = (offset, (offset - 0.5).abs());
+            }
+        }
+        if split <= 0.0 {
+            half = 0.0;
+        } else if split >= total {
+            half = 1.0;
+        }
+        self.starts.clear();
+        self.wants.clear();
+        let mut parted = 0;
+        let mut offset = 0.0;
+        for e in run_edges().filter(|&e| self.open[e]) {
+            let segments = body(piece, e);
+            let len = body_len(e);
+            let n = slit_count(len);
+            if segments.is_empty() {
+                return Err(SpreadError::NoPivot);
+            }
+            let mut here = Walk::new(&segments);
+            for j in 0..n {
+                let along = len * f64::from(2 * j + 1) / f64::from(2 * n);
+                let (on_segment, reach) = here.to(piece, &segments, along);
+                let end = here.end(piece, e, on_segment, reach);
+                let inner = !end.vertex
+                    || (end.seg as usize > segments.start && (end.seg as usize) < segments.end);
+                let share = (offset + along) / run_len;
+                self.wants.push(if share < half {
+                    parted += 1;
+                    split * share / half
+                } else {
+                    split + (total - split) * (share - half) / (1.0 - half)
+                });
+                self.starts.push(Start {
+                    from: inner.then_some(end),
+                    edge: small(e),
+                    along,
+                });
+            }
+            offset += len;
+        }
+        self.climb(piece, total, parted);
+        self.make_slits(piece, total, Some(parted))
+    }
+
+    /// Rounds the corner of a waist opened above a leg, if it has one ([`RISE_ROUND_MM`]).
+    fn draw_round(&self, work: &mut PatternPiece) {
+        let Some(leg) = self.leg.filter(|&k| k > 0 && k < self.slits.len()) else {
+            return;
+        };
+        let waist = self.slits[leg].from.edge;
+        let own = |slits: &[Slit]| slits.iter().filter(|s| s.from.edge == waist).count();
+        let before = own(&self.slits[..leg]);
+        if before == 0 {
+            // A dart parts them.
+            return;
+        }
+        let segments = body(work, waist as usize);
+        let corner = segments.start + before;
+        let points = &mut work.points;
+        // The arc to `end`, no longer than the round, and its far point.
+        let reach = |points: &[DVec2], back: bool| {
+            let (mut at, mut len) = (corner, 0.0);
+            while len < RISE_ROUND_MM && at != if back { segments.start } else { segments.end } {
+                let next = if back { at - 1 } else { at + 1 };
+                len += points[at].distance(points[next]);
+                at = next;
+            }
+            (at, len)
+        };
+        let ((from, up), (to, down)) = (reach(points, true), reach(points, false));
+        let (start, tip, end) = (points[from], points[corner], points[to]);
+        let (mut last, mut along) = (start, 0.0);
+        for (at, point) in (from..to).zip(&mut points[from..to]) {
+            along += last.distance(*point);
+            last = *point;
+            let t = along / (up + down);
+            // The two straight sides, and the parabola that touches them at their ends.
+            let straight = if at < corner {
+                start.lerp(tip, along / up)
+            } else {
+                tip.lerp(end, (along - up) / down)
+            };
+            *point += start.lerp(tip, t).lerp(tip.lerp(end, t), t) - straight;
+        }
+        let edge = &mut work.edges[waist as usize];
+        let line = edge.line.start as usize..edge.line.end as usize;
+        edge.len_mm = (work.points[line].windows(2))
+            .map(|w| w[0].distance(w[1]))
+            .sum();
+        let (mut low, mut high) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+        for point in &work.points {
+            (low, high) = (low.min(*point), high.max(*point));
+        }
+        work.bbox = [low, high];
+    }
+
+    /// Moves the hinges above a leg that a slit cannot be made to up their line, towards the run, until
+    /// it can: the first `parted` are beside its start.
+    fn climb(&mut self, piece: &PatternPiece, total: f64, parted: usize) {
+        let count = self.wants.len();
+        let room = total / f64::from(small(count));
+        let mut cap = f64::INFINITY;
+        for k in (0..parted).rev() {
+            let (start, want) = (self.starts[k], self.wants[k].min(cap));
+            self.wants[k] = want;
+            if self.slit_to(piece, total, start, want).is_none()
+                && let Some(seen) = self.sight(piece, total, start, [want, 0.5 * room], room)
+            {
+                self.wants[k] = seen;
+                cap = seen;
+            }
+        }
+        let mut floor = f64::NEG_INFINITY;
+        for k in parted..count {
+            let (start, want) = (self.starts[k], self.wants[k].max(floor));
+            self.wants[k] = want;
+            let limit = total - 0.5 * room;
+            if self.slit_to(piece, total, start, want).is_none()
+                && let Some(seen) = self.sight(piece, total, start, [want, limit], room)
+            {
+                self.wants[k] = seen;
+                floor = seen;
+            }
+        }
+        let mut before = f64::NEG_INFINITY;
+        for want in &mut self.wants {
+            if *want - before < HINGE_ROOM_MM {
+                *want = before;
+            }
+            before = *want;
+        }
     }
 
     /// The slit from `start` to the hinge `want` mm along the stretch
@@ -2350,6 +2616,7 @@ impl SpreadWorkspace {
             .find(|&e| kind(e) == Some(CentreKind::Fold))
             .or_else(|| (0..count).find(|&e| kind(e).is_some()))
             .map_or(slits / 2, part_of);
+        let still = self.leg.unwrap_or(still);
         self.turns.clear();
         self.turns.resize(slits + 1, Turn::STILL);
         for k in still + 1..=slits {

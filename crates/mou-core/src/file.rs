@@ -18,7 +18,9 @@
 //! - **`schema`** rises only for an incompatible change of the document. A field added with
 //!   `serde(default)` and not written when it holds its default changes nothing. A file of a
 //!   higher schema is refused whole ([`FileError::Newer`]), never read in part; one of a lower
-//!   schema is brought to this one by `upgrade`, the one place where migrations go.
+//!   schema is brought to this one by `upgrade`, the one place where migrations go. A file has the
+//!   lowest schema that can say what is in it, so that an older version opens all it can: 2 with an
+//!   elastic (M11), which the readers of schema 1 take for a broken document, 1 without.
 //! - **`body`** says which body the anchors are on: `base` is the id of the base body
 //!   (`AvatarSpec::base`), `topology` the [`topology_hash`] of its asset as 16 lowercase hex
 //!   digits (a `u64` does not fit a JSON number that JavaScript reads exactly). The hash is
@@ -43,8 +45,10 @@ use crate::doc::Document;
 
 /// The `format` of a project file.
 pub const FILE_FORMAT: &str = "moulage-project";
-/// The schema this build writes, and the highest it reads.
-pub const FILE_SCHEMA: u32 = 1;
+/// The highest schema this build reads, that of a document with an elastic.
+pub const FILE_SCHEMA: u32 = 2;
+/// The schema of every other document, which the versions of before the elastics read too.
+const PLAIN_SCHEMA: u32 = 1;
 /// The extension of a project file: `.mou` stays the zip of M5.
 pub const FILE_EXTENSION: &str = ".mou.json";
 
@@ -104,9 +108,10 @@ pub const NODES_MAX: usize = 20_000;
 /// # Panics
 /// Never: a [`Document`] always serializes, and to UTF-8.
 pub fn write_project(doc: &Document, body: BodyStamp, out: &mut String) {
+    let elastic = doc.edges.bands().elastics().len() > 0;
     let envelope = EnvelopeOut {
         format: FILE_FORMAT,
-        schema: FILE_SCHEMA,
+        schema: if elastic { FILE_SCHEMA } else { PLAIN_SCHEMA },
         body: StampOut {
             base: body.base,
             topology: Hex(body.topology),
@@ -190,13 +195,15 @@ fn read_any(json: &str, body: BodyStamp) -> Result<Document, FileError> {
 
 /// The document of a project of `schema` (1 ..= [`FILE_SCHEMA`]), brought to this version.
 ///
+/// The document of schema 2 is that of schema 1 with elastics among the bands: one reader for both.
+///
 /// Every schema a released build has written opens here, forever. When [`FILE_SCHEMA`]
 /// rises, the previous schema gets an arm that reads its document as it was and migrates
 /// it, and a file of it goes in `tests/data/file/` (`tests/file_json.rs` opens one of each
 /// schema up to the current one).
 fn upgrade(schema: u32, json: &str) -> Result<Document, FileError> {
     match schema {
-        FILE_SCHEMA => serde_json::from_str::<EnvelopeIn>(json)
+        PLAIN_SCHEMA | FILE_SCHEMA => serde_json::from_str::<EnvelopeIn>(json)
             .map(|envelope| envelope.document)
             .map_err(|err| FileError::Invalid(err.to_string())),
         _ => Err(FileError::Invalid(format!("no reader for schema {schema}"))),
@@ -215,7 +222,7 @@ struct Head {
     avatar: Option<IgnoredAny>,
 }
 
-/// A schema-1 envelope, past its checks: only the document is left to read.
+/// An envelope of schema 1 or 2, past its checks: only the document is left to read.
 #[derive(Deserialize)]
 struct EnvelopeIn {
     document: Document,
@@ -296,7 +303,7 @@ mod tests {
             ("42".to_owned(), "notAProject"),
             ("{\"name\": \"gonna\"}".to_owned(), "notAProject"),
             (with("moulage-project", "other"), "notAProject"),
-            (with("\"schema\": 1", "\"schema\": 2"), "newer"),
+            (with("\"schema\": 1", "\"schema\": 3"), "newer"),
             (with("\"schema\": 1", "\"schema\": 0"), "invalid"),
             (with("\"schema\": 1", "\"schema\": \"1\""), "invalid"),
             (with("\"base\": 1", "\"base\": 2"), "otherBody"),
@@ -308,7 +315,7 @@ mod tests {
             let got = match read_project(&json, BODY) {
                 Err(FileError::NotJson(_)) => "notJson",
                 Err(FileError::NotAProject) => "notAProject",
-                Err(FileError::Newer { schema: 2 }) => "newer",
+                Err(FileError::Newer { schema: 3 }) => "newer",
                 Err(FileError::OtherBody) => "otherBody",
                 Err(FileError::Invalid(_)) => "invalid",
                 other => panic!("{json}: {other:?}"),

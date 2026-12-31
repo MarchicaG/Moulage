@@ -7,6 +7,8 @@
 
 #![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod cpu_common;
 
 use cpu_common::{Diagonals, Sheet};
@@ -18,9 +20,6 @@ use mou_sim::pack::{
     Garment, Metric, PackError, PackInput, PackPiece, PackWorkspace, Positions, pack, pack_touch,
     vertex_bases, write_normals,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -35,7 +34,10 @@ fn mesh_of(sheet: &Sheet) -> SimMesh {
     }
 }
 
-#[test]
+fn main() {
+    alone::run(a_garment_packed_again_allocates_nothing);
+}
+
 #[allow(clippy::too_many_lines)]
 fn a_garment_packed_again_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();

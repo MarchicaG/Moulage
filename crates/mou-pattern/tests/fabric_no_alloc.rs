@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod fabric_common;
 
 use fabric_common::{GARMENTS, Garment, SIZES, load};
@@ -15,14 +17,14 @@ use mou_pattern::sheet::{
 };
 use mou_pattern::strips::Strip;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(counting_the_fabric_and_the_steps_does_not_allocate_once_grown);
+}
+
 fn counting_the_fabric_and_the_steps_does_not_allocate_once_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let outline = PatternPiece::new();

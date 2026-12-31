@@ -22,6 +22,9 @@ fn interfaced(
     }
     let of = |copies, either_way| Some(Interfaced::new(piece.cut_line, copies, either_way));
     if i + band::strip_count(meta.bands, nest) >= count {
+        if band::is_casing(meta, nest, i, count) {
+            return None;
+        }
         let copies = if band::is_cuff(meta, nest, i, count) {
             2
         } else {

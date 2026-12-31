@@ -1130,11 +1130,14 @@ fn working_positions<'a>(
 pub const WAIST_EASE_GIRTH_MM: f32 = 5.0;
 
 /// What the ease adds round the bust at most, mm, on a garment that hangs from it, without
-/// straps (M8).
+/// straps (M8) or over one shoulder.
 ///
 /// None: measured on a bodice, a sheath and a dress with a rim 25 mm over the bust line, eases of
 /// 10 and 20 mm, the nine sizes (`strapless_rest.rs`), the rim then moves by 2.6 mm at the most. At
 /// 2.5 mm the bodice at 54 slides 74 mm with an ease of 20, at 5 the smallest sizes slide off.
+///
+/// The dress on one shoulder goes down by 3.0 to 5.6 mm with eases of 5 to 20 mm. Its strap would
+/// bear some ease, 5 mm for 1 to 2 mm more: not worth a second number.
 pub const BUST_EASE_GIRTH_MM: f32 = 0.0;
 
 /// The rings whose gains [`BodyScene::ease_gain_mm`] gives, in its order.

@@ -173,6 +173,7 @@
 
 mod collars;
 mod cuffs;
+mod elastics;
 mod flounces;
 mod fly;
 mod laps;
@@ -233,6 +234,7 @@ use crate::scene::closures::{CLOSURE_ALLOWANCE_MM, ClosureSet, ClosureWork, alon
 use crate::scene::collars::{CollarCut, CollarSet, GarmentCollar, NO_COLLARS};
 use crate::scene::cover::{EdgeOnBody, edges_on_body, hem_rate};
 use crate::scene::curves::ClockMs;
+use crate::scene::elastics::ElasticAt;
 use crate::scene::entry::{
     Entry, EntryBody, EntryInput, EntryOpenings, EntryPiece, EntryWork, Place, Silence, Verdict,
     Way, check,
@@ -241,6 +243,7 @@ use crate::scene::facings::{FacingCut, FacingSet, GarmentFacing, faced_margin};
 use crate::scene::flounces::{FlounceCut, FlounceSet, GarmentFlounce, flounced_margin};
 use crate::scene::fly::{FlyCut, FlySet};
 use crate::scene::laps::{LapFacingCut, LapSet};
+use crate::scene::limb_tape::LimbTape;
 use crate::scene::pieces::{CENTRE_BACK_BIT, CENTRE_FRONT_BIT, PieceScene};
 use crate::scene::pockets::{PocketCut, PocketCuts};
 use crate::update::{
@@ -254,6 +257,7 @@ use crate::update::{
     SheetPieceView, SheetView, SizeState, SnugNote, Span, SpreadAsk, SpreadProblem,
 };
 
+pub(crate) use elastics::ElasticWay;
 pub(crate) use losses::{Put, Tried};
 pub(crate) use way_in::TapZip;
 pub(crate) use zip_lines::Cutting;
@@ -575,9 +579,7 @@ impl Centre {
             (0..n).any(|i| fold(i) && front(i)) && (0..n).any(|i| fold(i) && !front(i));
         self.next_straight.clear();
         self.chord = None;
-        let buttoned = |i: usize| self.buttons[i] > 0;
-        let run = pick_run(n, fold, front).or_else(|| pick_run(n, buttoned, front));
-        if let Some((start, len)) = run {
+        if let Some((start, len)) = straight_run(&self.line, &self.kinds, &self.buttons) {
             self.next_straight
                 .extend((0..len).map(|k| to_u32((start + k) % n)));
         } else if let Some((start, len)) = pick_run(n, |i| self.kinds[i].is_some(), front) {
@@ -588,6 +590,18 @@ impl Centre {
         }
         changed
     }
+}
+
+/// The run of arcs laid straight on the table: one alone, the fold before the buttons.
+fn straight_run(
+    line: &[u32],
+    kinds: &[Option<OutlineCentre>],
+    buttons: &[u8],
+) -> Option<(usize, usize)> {
+    let n = kinds.len();
+    let front = |i: usize| line[i] == CurveId::CENTRE_FRONT.0;
+    let fold = |i: usize| kinds[i] == Some(OutlineCentre::Fold);
+    pick_run(n, fold, front).or_else(|| pick_run(n, |i| buttons[i] > 0, front))
 }
 
 /// A run of consecutive rim arcs (cyclically) where `is` holds, `(start, len)`: the first
@@ -1290,6 +1304,13 @@ struct Finish {
     faced: Vec<bool>,
     /// The same of the flounce alone: those have its margin ([`flounced_margin`]).
     flounced: Vec<bool>,
+    /// Per edge of `opened`: the least margin, mm, of a hem with an elastic in it, 0 without; empty if
+    /// there is none.
+    turned: Vec<f64>,
+    /// The lines whose edges an elastic holds, with how much it opens them ([`elastics`]).
+    elastic: Vec<(u32, f64)>,
+    /// Those of them that open the piece above the crotch alone.
+    rise: elastics::Rise,
     /// Per edge of `opened`: its margin, 0 on the lips of darts and on the legs of a V.
     widths: Vec<f64>,
     next_widths: Vec<f64>,
@@ -1387,7 +1408,10 @@ impl Finish {
             next_wide: Vec::new(),
             banded: Vec::new(),
             faced: Vec::new(),
+            turned: Vec::new(),
             flounced: Vec::new(),
+            elastic: Vec::new(),
+            rise: elastics::Rise::default(),
             widths: Vec::new(),
             next_widths: Vec::new(),
             folds: Vec::new(),
@@ -1452,6 +1476,9 @@ impl Finish {
         self.banded.clear();
         self.faced.clear();
         self.flounced.clear();
+        self.turned.clear();
+        self.elastic.clear();
+        self.rise.clear();
         self.widths.clear();
         self.folds.clear();
         self.raw.clear();
@@ -1497,6 +1524,7 @@ impl Finish {
 /// ([`SpreadAsk`]) for the decision, the ratios taken for the opened outline.
 struct SpreadIn<T> {
     hemmed: Option<u64>,
+    rise: elastics::Rise,
     legs: Vec<[u32; 2]>,
     centre: Vec<Option<OutlineCentre>>,
     lines: Vec<(u32, T)>,
@@ -1506,6 +1534,7 @@ impl<T> Default for SpreadIn<T> {
     fn default() -> Self {
         Self {
             hemmed: None,
+            rise: elastics::Rise::default(),
             legs: Vec::new(),
             centre: Vec::new(),
             lines: Vec::new(),
@@ -1549,9 +1578,11 @@ impl<T: SameBits> SpreadIn<T> {
         hemmed: u64,
         legs: &[[u32; 2]],
         centre: &[Option<OutlineCentre>],
+        rise: &elastics::Rise,
         lines: &[(u32, T)],
     ) -> bool {
         let same = self.hemmed == Some(hemmed)
+            && self.rise == *rise
             && self.legs == legs
             && self.centre == centre
             && same_lines(&self.lines, lines);
@@ -1559,6 +1590,7 @@ impl<T: SameBits> SpreadIn<T> {
             self.hemmed = Some(hemmed);
             self.legs.clear();
             self.legs.extend_from_slice(legs);
+            self.rise.clone_from(rise);
             self.centre.clear();
             self.centre.extend_from_slice(centre);
             self.lines.clear();
@@ -1570,6 +1602,7 @@ impl<T: SameBits> SpreadIn<T> {
     fn clear(&mut self) {
         self.hemmed = None;
         self.legs.clear();
+        self.rise.clear();
         self.centre.clear();
         self.lines.clear();
     }
@@ -1925,7 +1958,7 @@ impl Slot {
         fin.next_fans.extend(
             fin.drops
                 .iter()
-                .filter_map(|&(c, _)| Some((c, fan_asked(edges, *id, CurveId(c))?))),
+                .filter_map(|&(c, _)| Some((c, fan_asked(edges, &fin.elastic, *id, CurveId(c))?))),
         );
         let centre = centre_view(&shown.kinds, outline.edges.len());
         let fans = !same_lines(&fin.fans, &fin.next_fans);
@@ -1994,9 +2027,11 @@ impl Slot {
         } = self;
         let id = *id;
         let centre = centre_view(&shown.kinds, outline.edges.len());
-        let (hems, next) = (&fin.hems, &mut fin.next_spreads);
+        let (hems, elastic, next) = (&fin.hems, &fin.elastic, &mut fin.next_spreads);
         let by_fan = |curve: CurveId| {
-            along_hem(outline, hems, curve.0) && !edges.gathered(EdgeKey { piece: id, curve })
+            along_hem(outline, hems, curve.0)
+                && !edges.gathered(EdgeKey { piece: id, curve })
+                && !elastic.iter().any(|e| e.0 == curve.0)
         };
         next.clear();
         next.extend(
@@ -2009,19 +2044,29 @@ impl Slot {
             edges
                 .spreads()
                 .filter(|&(edge, ratio)| {
-                    edge.piece == id
-                        && !is_closed(ratio)
-                        && !(edges.fan(edge.curve).is_some() && by_fan(edge.curve))
+                    let fan = edges.fan(edge.curve).is_some() && by_fan(edge.curve);
+                    let held = elastic.iter().any(|e| e.0 == edge.curve.0);
+                    edge.piece == id && !(is_closed(ratio) || held || fan)
                 })
                 .map(|(edge, ratio)| (edge.curve.0, SpreadAsk::Ratio { ratio })),
         );
+        // An elastic opens its border by what lets the wearer in, or more if the user says so.
+        let asked = elastic.iter().map(|&(curve, least)| {
+            let edge = EdgeKey {
+                piece: id,
+                curve: CurveId(curve),
+            };
+            (curve, least.max(edges.spread(edge)))
+        });
+        let asked = asked.filter(|&(_, r)| !is_closed(r) && r <= SPREAD_MAX);
+        next.extend(asked.map(|(curve, ratio)| (curve, SpreadAsk::Ratio { ratio })));
         next.sort_unstable_by_key(|s| s.0);
         if !same_lines(&fin.spreads, &fin.next_spreads) {
             std::mem::swap(&mut fin.spreads, &mut fin.next_spreads);
         }
         fin.kept = !fin
             .decided
-            .take(fin.hemmed_gen, &fin.legs, centre, &fin.spreads);
+            .take(fin.hemmed_gen, &fin.legs, centre, &fin.rise, &fin.spreads);
         !fin.kept
     }
 
@@ -2037,10 +2082,12 @@ impl Slot {
 
     /// What the opening of the piece must not bend: its centres and the legs of its V darts,
     /// both from before any hem (rule 5 of the plan M3).
-    fn rigid(&self) -> Rigid<'_> {
+    /// The same for the opening along `curve`, which an elastic at a waist makes above the crotch.
+    fn rigid(&self, curve: u32) -> Rigid<'_> {
         Rigid {
             centre: centre_view(&self.shown.kinds, self.fin.hemmed.edges.len()),
             legs: &self.fin.legs,
+            rise: self.fin.rise.of(curve),
         }
     }
 
@@ -2054,7 +2101,7 @@ impl Slot {
         let copy = fin.opened_in.lines.is_empty() && fin.opened_in.hemmed == Some(fin.hemmed_gen);
         if !fin
             .opened_in
-            .take(fin.hemmed_gen, &fin.legs, centre, &fin.taken)
+            .take(fin.hemmed_gen, &fin.legs, centre, &fin.rise, &fin.taken)
             || (copy && fin.taken.is_empty())
         {
             return false;
@@ -2074,6 +2121,7 @@ impl Slot {
             let rigid = Rigid {
                 centre,
                 legs: &fin.legs,
+                rise: &[],
             };
             for (&(curve, ratio), &[turn, fan]) in fin.taken.iter().zip(&fin.taken_turns) {
                 spread_edges(&fin.opened, curve, rigid, &mut fin.opens);
@@ -2098,35 +2146,54 @@ impl Slot {
             && self.fin.opened_in.hemmed == Some(self.fin.hemmed_gen)
     }
 
+    /// The margins, by the `curve` of each stretch (the oldest line, as the view shows); none on a dart,
+    /// lips or legs of a V, nor on the fold, nor on a buttoned centre, whose lap is made after
+    /// ([`laps`]). The two edges of a seam of the piece with itself have theirs, as every seam.
+    fn margins(&self, edges: &Edges, out: &mut Vec<f64>) {
+        let (fin, centre) = (&self.fin, self.centre_kinds());
+        let piece = &fin.opened.edges;
+        let none = |k: usize| {
+            centre.get(k) == Some(&Some(OutlineCentre::Fold)) || fin.lapped.get(k) == Some(&true)
+        };
+        out.clear();
+        out.extend(piece.iter().enumerate().map(|(k, e)| {
+            if is_dart_lip(piece, k) || in_legs(&fin.legs, piece.len(), k) || none(k) {
+                0.0
+            } else {
+                let edge = EdgeKey {
+                    piece: self.id,
+                    curve: CurveId(e.curve),
+                };
+                let mm = margin(edges, edge, fin.zip.get(k) == Some(&true));
+                fin.sewn_margin(k, mm)
+            }
+        }));
+    }
+
+    /// Per edge: nothing is sewn to it. The kinds are per edge of the outline: the hems and the openings
+    /// keep the edges.
+    fn raw_edges(&self, out: &mut Vec<bool>) {
+        let edges = self.fin.opened.edges.iter().zip(&self.kinds).enumerate();
+        out.clear();
+        out.extend(edges.map(|(k, (e, &kind))| {
+            e.kind != RimKind::Dart
+                && self.fin.banded.get(k) != Some(&true)
+                && !matches!(kind, PatternEdgeKind::Seam | PatternEdgeKind::CentreSeam)
+        }));
+    }
+
     /// Brings the cut line up to date with the opened outline and the margins of the
     /// document. `true` if it was made again. See the [module docs](self).
     fn finish_cut(&mut self, edges: &Edges, ws: &mut FinishWs) -> bool {
         let id = self.id;
+        let mut widths = std::mem::take(&mut self.fin.next_widths);
+        self.margins(edges, &mut widths);
+        let mut raw = std::mem::take(&mut self.fin.next_raw);
+        self.raw_edges(&mut raw);
         let centre = centre_view(&self.shown.kinds, self.outline.edges.len());
-        let fin = &mut self.fin;
-        // The margins, by the `curve` of each stretch (the oldest line, as the view shows);
-        // none on a dart, lips or legs of a V, nor on the fold. The two edges of a seam of the
-        // piece with itself have theirs, as every seam.
-        fin.next_widths.clear();
-        let piece = &fin.opened.edges;
         let on_fold = |k: usize| centre.get(k) == Some(&Some(OutlineCentre::Fold));
-        // Nor on a buttoned centre, whose lap is made after ([`laps`]).
-        let lapped = &fin.lapped;
-        let none = |k: usize| on_fold(k) || lapped.get(k) == Some(&true);
-        fin.next_widths
-            .extend(piece.iter().enumerate().map(|(k, e)| {
-                if is_dart_lip(piece, k) || in_legs(&fin.legs, piece.len(), k) || none(k) {
-                    0.0
-                } else {
-                    let edge = EdgeKey {
-                        piece: id,
-                        curve: CurveId(e.curve),
-                    };
-                    let mm = margin(edges, edge, fin.zip.get(k) == Some(&true));
-                    let mm = faced_margin(mm, fin.faced.get(k) == Some(&true));
-                    flounced_margin(mm, fin.flounced.get(k) == Some(&true))
-                }
-            }));
+        let fin = &mut self.fin;
+        (fin.next_widths, fin.next_raw) = (widths, raw);
         let widths = !same_values(&fin.widths, &fin.next_widths);
         if widths {
             std::mem::swap(&mut fin.widths, &mut fin.next_widths);
@@ -2137,19 +2204,6 @@ impl Slot {
         if folds {
             std::mem::swap(&mut fin.folds, &mut fin.next_folds);
         }
-        // The kinds are per edge of the outline: the hems and the openings keep the edges.
-        fin.next_raw.clear();
-        fin.next_raw.extend(
-            piece
-                .iter()
-                .zip(&self.kinds)
-                .enumerate()
-                .map(|(k, (e, &kind))| {
-                    e.kind != RimKind::Dart
-                        && fin.banded.get(k) != Some(&true)
-                        && !matches!(kind, PatternEdgeKind::Seam | PatternEdgeKind::CentreSeam)
-                }),
-        );
         let raw = fin.next_raw != fin.raw;
         if raw {
             std::mem::swap(&mut fin.raw, &mut fin.next_raw);
@@ -2256,13 +2310,10 @@ fn decide(
                 }
                 any = true;
                 let fan = match instead {
-                    Some((c, deg)) if c == curve => deg.filter(|_| {
-                        !edges.gathered(EdgeKey {
-                            piece: slot.id,
-                            curve: CurveId(c),
-                        })
-                    }),
-                    _ => fan_asked(edges, slot.id, CurveId(curve)),
+                    Some((c, deg)) if c == curve => {
+                        deg.filter(|_| !slot.gathered(edges, CurveId(c)))
+                    }
+                    _ => fan_asked(edges, &slot.fin.elastic, slot.id, CurveId(curve)),
                 };
                 let ask = HemAsk { curve, mm, fan };
                 match slot.fin.lengthen(&slot.shown.kinds, ask, covering, ws) {
@@ -2348,6 +2399,7 @@ impl Finish {
         let rigid = Rigid {
             centre: centre_view(kinds, work.edges.len()),
             legs: &self.legs,
+            rise: &[],
         };
         let rate = hem_rate(&ws.trunk, work, &self.hems, &self.on_body, curve, mm);
         // A fold is a straight line of the fabric, an open or a buttoned centre closes on one, and
@@ -2410,11 +2462,12 @@ impl Finish {
 }
 
 /// The fan the document asks of the hem along `curve` of `piece`, degrees (D59): none with
-/// "Arriccia", which hides it.
-fn fan_asked(edges: &Edges, piece: PieceId, curve: CurveId) -> Option<f64> {
+/// "Arriccia", which hides it, nor with one of the elastics `held` ([`Finish::elastic`]).
+fn fan_asked(edges: &Edges, held: &[(u32, f64)], piece: PieceId, curve: CurveId) -> Option<f64> {
     edges
         .fan(curve)
         .filter(|_| !edges.gathered(EdgeKey { piece, curve }))
+        .filter(|_| !held.iter().any(|e| e.0 == curve.0))
 }
 
 /// Decides which openings hold (D51, rule 3 of the plan M3), as [`decide`] the drops: the
@@ -2473,6 +2526,7 @@ fn decide_spreads(
             let rigid = Rigid {
                 centre: centre_view(&shown.kinds, fin.hemmed.edges.len()),
                 legs: &fin.legs,
+                rise: fin.rise.of(curve),
             };
             copy_piece(&fin.open_work, &mut fin.open_spare);
             let piece = &mut fin.open_spare;
@@ -2583,6 +2637,7 @@ fn mark_spread_refusals(slots: &mut [Slot], refused: &[(u32, PieceId, SpreadProb
             let rigid = Rigid {
                 centre: centre_view(&shown.kinds, fin.hemmed.edges.len()),
                 legs: &fin.legs,
+                rise: &[],
             };
             spread_edges(&fin.hemmed, curve, rigid, &mut fin.opens);
             // The piece that refuses is told too when the line opens none of its edges: a
@@ -2827,6 +2882,8 @@ pub struct PatternScene {
     entry_ws: EntryBuffers,
     /// What a tap would take away, tried.
     trial: Box<losses::TrialState>,
+    /// The borders the elastics open (M11).
+    elastics: elastics::ElasticState,
     /// The language the names of the extras are in; `None` before the first.
     named_in: Option<Lang>,
 }
@@ -2844,6 +2901,22 @@ struct BandBuffers {
     lists: BandLists<'static>,
     /// The notches of a piece with those of the joints of the bands.
     notches: Vec<Notch>,
+}
+
+impl BandBuffers {
+    /// Reads the edges of the pieces and the `laps` a band goes by; `collars`: with how far down they
+    /// start.
+    fn ready(
+        &mut self,
+        (slots, seam_slot): (&[Slot], &[u32]),
+        doc_edges: &Edges,
+        (laps, collars): (&LapSet, bool),
+    ) {
+        self.laps.clear();
+        self.laps.extend(held_laps(laps, collars));
+        gathers_of(slots, seam_slot, doc_edges, &mut self.gathers);
+        sides_of(slots, seam_slot, &mut self.sides);
+    }
 }
 
 /// The lists of [`BandsInput`], one entry for each piece of the seam table.
@@ -2895,6 +2968,15 @@ impl<'a> BandLists<'a> {
     }
 }
 
+/// What a finish changed so far.
+#[derive(Default)]
+struct Sewn {
+    hem: bool,
+    seams: bool,
+    /// The openings, or what is sewn to the borders.
+    on_seams: bool,
+}
+
 /// The buffers of [`PatternScene::find_entry`], and what it was last run for.
 #[derive(Default)]
 struct EntryBuffers {
@@ -2915,6 +2997,11 @@ struct EntryBuffers {
     /// Borrowed for the call only; kept for their capacity.
     pieces: Vec<EntryPiece<'static>>,
     ring_pieces: Vec<RingPiece<'static>>,
+    /// Per border, whether an elastic can go there.
+    places: Vec<Option<ElasticAt>>,
+    /// Per border, the arm or the leg it goes round, mm.
+    limb_mm: Vec<f64>,
+    tape: LimbTape,
     /// The buffers of the remedies no view shows: at most those of the two views.
     spare_parts: Vec<Vec<EntryRemedyPart>>,
 }
@@ -3061,6 +3148,7 @@ impl PatternScene {
             bands: BandSet::default(),
             next_bands: BandSet::default(),
             band_ws: BandBuffers::default(),
+            elastics: elastics::ElasticState::default(),
             trial: Box::default(),
             facings: FacingSet::default(),
             next_facings: FacingSet::default(),
@@ -3462,9 +3550,9 @@ impl PatternScene {
         for (c, r) in lines {
             // The ratios taken for a fan may be above ×6 (`spread_at`); `ratio` is not.
             let done = if c == curve.0 {
-                spread(&mut ws.trial, c, r, slot.rigid(), &mut ws.spread)
+                spread(&mut ws.trial, c, r, slot.rigid(c), &mut ws.spread)
             } else {
-                spread_at(&mut ws.trial, c, r, slot.rigid(), &mut ws.spread)
+                spread_at(&mut ws.trial, c, r, slot.rigid(c), &mut ws.spread)
             };
             if c != curve.0 {
                 continue;
@@ -3473,7 +3561,7 @@ impl PatternScene {
             if !done.is_none() {
                 return Some(done);
             }
-            let fan_deg = base_fan(&ws.trial, c, slot.rigid(), &mut ws.spread).ok()?;
+            let fan_deg = base_fan(&ws.trial, c, slot.rigid(c), &mut ws.spread).ok()?;
             return Some(Spread {
                 fan_deg,
                 ..Spread::default()
@@ -3908,13 +3996,14 @@ impl PatternScene {
             .fold(0.0, f64::max)
     }
 
-    /// Some piece of the seam table has a hem (a free edge with the piece above it): the
-    /// order of sewing ends with it ([`PatternView::sewing`], the cover of the PDF).
+    /// Some piece of the seam table has a hem (a free edge with the piece above it) that is not sewn
+    /// with something else, a flounce or the elastic in it: the order of sewing ends with it ([`PatternView::sewing`], the cover of the PDF).
     pub fn has_hem(&self) -> bool {
         self.seam_slot.iter().any(|&i| {
             let fin = &self.slots[i as usize].fin;
-            // A border with a band is not turned up.
-            let bare = |k: usize| fin.banded.get(k) != Some(&true);
+            // A border with a band is not turned up, and one with an elastic has a step of its own.
+            let elastic = |k: usize| fin.turned.get(k).is_some_and(|&mm| mm > 0.0);
+            let bare = |k: usize| fin.banded.get(k) != Some(&true) && !elastic(k);
             fin.hems.iter().enumerate().any(|(k, &hem)| hem && bare(k))
         })
     }
@@ -4027,13 +4116,9 @@ impl PatternScene {
         }
         let ws = &mut self.fin_ws;
         for slot in &self.slots {
-            let edge = EdgeKey {
-                piece: slot.id,
-                curve,
-            };
             if slot.fin.hemmed.is_empty()
                 || !along_hem(&slot.outline, &slot.fin.hems, curve.0)
-                || edges.gathered(edge)
+                || slot.gathered(edges, curve)
             {
                 continue;
             }
@@ -4051,8 +4136,8 @@ impl PatternScene {
                 pending: Some((curve.0, deg)),
                 inner: others.peekable(),
             };
-            let rigid = slot.rigid();
             for (c, r) in lines {
+                let rigid = slot.rigid(c);
                 let done = if c == curve.0 {
                     spread_to_fan(&mut ws.trial, c, deg, rigid, &mut ws.spread).map(|_| ())
                 } else {
@@ -4304,6 +4389,63 @@ impl PatternScene {
     /// [module docs](self).
     fn finish(&mut self, input: &PatternInput<'_>) {
         let edges = input.doc_edges;
+        let mut done = Sewn::default();
+        self.open_and_sew(input, &mut done);
+        self.find_on_seams(input, &mut done);
+        // The elastics open borders that only the seams tell: once more if they are others than those
+        // of the finish before. Which borders they are does not depend on how much they are opened.
+        if self.elastics_moved(input) {
+            self.open_and_sew(input, &mut done);
+            self.find_on_seams(input, &mut done);
+        }
+        let Sewn {
+            hem,
+            seams: seams_now,
+            mut on_seams,
+        } = done;
+        let pockets = self.find_pockets(input);
+        self.plan_laps(input.body);
+        let mut cut = false;
+        for slot in &mut self.slots {
+            cut |= slot.finish_cut(edges, &mut self.fin_ws);
+        }
+        let laps = self.cut_laps(input);
+        // The bands were cut for the laps of the finish before: a row now refused, or no longer,
+        // has another band. Where it is sewn is the same, so nothing above changes with it; but for a
+        // neckline long enough for a collar only with those laps, or no longer.
+        let collars = self.collars.next.held().count();
+        if self.laps_moved() {
+            on_seams |= self.find_bands(input);
+            if self.collars.next.held().count() != collars {
+                self.plan_laps(input.body);
+                for slot in &mut self.slots {
+                    cut |= slot.finish_cut(edges, &mut self.fin_ws);
+                }
+                self.cut_laps(input);
+            }
+        }
+        let flies = self.cut_flies();
+        let collars = self.cut_collars();
+        let flounces = self.cut_flounces();
+        if hem || seams_now {
+            self.mark_refusals();
+        }
+        // Whether the piece that refuses an opening is a preview may change without a
+        // decision: marked at every finish.
+        mark_spread_refusals(&mut self.slots, &self.spread_refused);
+        self.entry_ws.old |= seams_now || on_seams;
+        let extras = on_seams || pockets || laps || flies || collars || flounces;
+        if !(seams_now || cut || extras) {
+            return;
+        }
+        self.mark_notches();
+    }
+
+    /// The hems and the openings of the pieces, then the seams of the garment.
+    fn open_and_sew(&mut self, input: &PatternInput<'_>, done: &mut Sewn) {
+        let edges = input.doc_edges;
+        // Where the elastics are now; how much they open is told again after the hems.
+        self.elastics.tell(&mut self.slots);
         let (mut hem, mut seams_now) = (false, false);
         // Without a drop too: the first one is tried between two updates (`hem_refusal`).
         self.redo.hem |= self.fin_ws.read_trunk(input.body);
@@ -4340,12 +4482,7 @@ impl PatternScene {
                 }
             }
             hem |= round;
-            let mut open = std::mem::take(&mut self.redo.spread);
-            for slot in &mut self.slots {
-                open |= slot.spread_inputs(edges);
-            }
-            if open {
-                decide_spreads(&mut self.slots, &mut self.fin_ws, &mut self.spread_refused);
+            if self.open_pieces(edges) {
                 for slot in &mut self.slots {
                     self.redo.seams |= slot.take_opened();
                 }
@@ -4371,51 +4508,20 @@ impl PatternScene {
             legs_moved(k);
             self.redo.hem = true;
         }
-        let closures = self.find_closures(input);
+        done.hem |= hem;
+        done.seams |= seams_now;
+    }
+
+    /// What is on the seams just found: the openings, and what is sewn to the borders.
+    fn find_on_seams(&mut self, input: &PatternInput<'_>, done: &mut Sewn) {
+        done.on_seams |= self.find_closures(input);
         self.find_flies(input);
         // A band starts where the garment opens, and what it is sewn to is no free edge of the
         // cut line.
-        self.find_opening(input.body);
-        let slits = self.find_slits(input);
+        self.find_opening(input);
+        done.on_seams |= self.find_slits(input);
         self.widen_flies();
-        let bands = self.find_bands(input);
-        let pockets = self.find_pockets(input);
-        self.plan_laps(input.body);
-        let mut cut = false;
-        for slot in &mut self.slots {
-            cut |= slot.finish_cut(edges, &mut self.fin_ws);
-        }
-        let laps = self.cut_laps(input);
-        // The bands were cut for the laps of the finish before: a row now refused, or no longer,
-        // has another band. Where it is sewn is the same, so nothing above changes with it; but for a
-        // neckline long enough for a collar only with those laps, or no longer.
-        let collars = self.collars.next.held().count();
-        let mut bands = bands;
-        if self.laps_moved() {
-            bands |= self.find_bands(input);
-            if self.collars.next.held().count() != collars {
-                self.plan_laps(input.body);
-                for slot in &mut self.slots {
-                    cut |= slot.finish_cut(edges, &mut self.fin_ws);
-                }
-                self.cut_laps(input);
-            }
-        }
-        let flies = self.cut_flies();
-        let collars = self.cut_collars();
-        let flounces = self.cut_flounces();
-        if hem || seams_now {
-            self.mark_refusals();
-        }
-        // Whether the piece that refuses an opening is a preview may change without a
-        // decision: marked at every finish.
-        mark_spread_refusals(&mut self.slots, &self.spread_refused);
-        self.entry_ws.old |= seams_now || closures || slits || bands;
-        let extras = bands || pockets || laps || flies || collars || flounces;
-        if !(seams_now || cut || closures || slits || extras) {
-            return;
-        }
-        self.mark_notches();
+        done.on_seams |= self.find_bands(input);
     }
 
     /// The strokes of the notches of every piece: those of its seams, and of the joints of the
@@ -4463,10 +4569,11 @@ impl PatternScene {
         if self.nothing_sewn_on(input) {
             return false;
         }
-        let cuffed = doc.cuffs().len() > 0;
-        if cuffed {
+        if doc.cuffs().len() > 0 || doc.elastics().len() > 0 {
             self.entry_ws.read_body(input.body);
         }
+        let laps = (&self.laps.set, doc.collars().len() > 0);
+        (self.band_ws).ready((&self.slots, &self.seam_slot), input.doc_edges, laps);
         let Self {
             slots,
             seam_slot,
@@ -4480,21 +4587,16 @@ impl PatternScene {
             facings,
             next_facings,
             fin_ws,
-            laps: lapped,
             flies,
             flounces,
             entry_ws,
             collars,
+            elastics,
             ..
         } = self;
-        ws.laps.clear();
-        ws.laps
-            .extend(held_laps(&lapped.set, doc.collars().len() > 0));
-        gathers_of(slots, seam_slot, input.doc_edges, &mut ws.gathers);
-        sides_of(slots, seam_slot, &mut ws.sides);
         let edges = (ws.gathers.as_slice(), ws.sides.as_slice());
-        let garment = (slots.as_slice(), seam_slot.as_slice());
-        let lists = BandLists::of(&mut ws.lists, garment, edges, input.doc_mirrored);
+        let own = (slots.as_slice(), seam_slot.as_slice());
+        let lists = BandLists::of(&mut ws.lists, own, edges, input.doc_mirrored);
         let garment = BandsInput {
             table: seam_table,
             pieces: &lists.ring_pieces,
@@ -4510,13 +4612,7 @@ impl PatternScene {
             mirror: input.mirror,
             hems: &lists.hems,
         };
-        let key = |piece: u32, edge: u32| {
-            let slot = slots.get(*seam_slot.get(piece as usize)? as usize)?;
-            let curve = CurveId(slot.fin.opened.edges.get(edge as usize)?.curve);
-            let zip = slot.fin.zip.get(edge as usize) == Some(&true);
-            let piece = slot.id;
-            Some((EdgeKey { piece, curve }, zip))
-        };
+        let key = |piece: u32, edge: u32| edge_key(own, piece, edge);
         let of_band = |p, e| Some(margin(input.doc_edges, key(p, e)?.0, false));
         if !doc.is_empty() {
             ws.work.read(&garment);
@@ -4527,18 +4623,27 @@ impl PatternScene {
             collars: &collars.next,
             ..garment
         };
-        next.resolve(doc, &garment, &mut ws.work);
-        if cuffed {
-            let (slots, seam_slot) = (slots.as_slice(), seam_slot.as_slice());
-            let of = (slots, seam_slot, ws.gathers.as_slice());
-            let trunk = &fin_ws.trunk;
-            entry_ws.find_cuffs(input, of, trunk, &garment, (bands, next), &mut ws.work);
-        }
+        let of = (own.0, own.1, ws.gathers.as_slice());
+        let sets = (&*bands, &mut *next);
+        let no_room = elastics.no_room();
+        let pulled_on = entry_ws.find_sewn_on(
+            input,
+            of,
+            &fin_ws.trunk,
+            &garment,
+            sets,
+            (&mut ws.work, no_room),
+        );
         next.set_margins(of_band);
         let changed = next != bands;
         if changed {
             next.cut(&mut ws.work);
         }
+        // The opening found by itself gives way to it for what comes after too.
+        let garment = BandsInput {
+            found: if pulled_on { &[] } else { garment.found },
+            ..garment
+        };
         next_facings.resolve(doc, &garment, next, &mut ws.work);
         next_facings.set_margins(|piece, edge| {
             let (edge, zip) = key(piece, edge)?;
@@ -4549,11 +4654,11 @@ impl PatternScene {
             std::mem::swap(facings, next_facings);
         }
         let found = (if changed { &*next } else { &*bands }, &*facings);
-        let asked = input.doc_edges.flounces().one();
-        let pockets = input.doc_edges.closures();
-        let there = (flounces.next).resolve(asked, pockets, &garment, found, &mut ws.work);
-        flounces.hidden = asked.map(|r| r.on).filter(|_| !there);
+        flounces.resolve(input.doc_edges, &garment, found, &mut ws.work);
         ws.lists = lists.recycle();
+        if pulled_on {
+            openings.clear();
+        }
         if changed {
             std::mem::swap(bands, next);
         }
@@ -4583,6 +4688,20 @@ impl PatternScene {
             slot.fin.banded.clear();
             slot.fin.faced.clear();
             slot.fin.flounced.clear();
+            slot.fin.turned.clear();
+        }
+        for elastic in bands.held_elastics() {
+            let Some(mm) = elastic.hem_mm() else { continue };
+            for (piece, edge) in elastic.band.sewn_edges() {
+                let slot = seam_slot.get(piece as usize);
+                let slot = slot.and_then(|&i| slots.get_mut(i as usize));
+                if let Some(fin) = slot.map(|s| &mut s.fin) {
+                    fin.turned.resize(fin.opened.edges.len(), 0.0);
+                    if let Some(own) = fin.turned.get_mut(edge as usize) {
+                        *own = own.max(mm);
+                    }
+                }
+            }
         }
         let collared = collars.next.held().flat_map(GarmentCollar::sewn_edges);
         let banded = bands.held().flat_map(GarmentBand::sewn_edges);
@@ -4724,10 +4843,15 @@ impl PatternScene {
     /// Below the body (a hem lengthened past it) the fabric is taken to hang straight down.
     /// [`Opening::open_mm`] is what stays open of each run, [`Opening::total_mm`] of all.
     /// Nothing is open if the top of the centre is below the hips.
-    fn find_opening(&mut self, body: &BodyScene) {
+    /// Nor with an elastic at the waist (M11): the garment is pulled on.
+    fn find_opening(&mut self, input: &PatternInput<'_>) {
+        let body = input.body;
         self.openings.clear();
         if self.closures.chosen() {
             self.chosen_opening();
+            return;
+        }
+        if self.elastics.at_waist(input.doc_edges) {
             return;
         }
         let open_centre = self.slots.iter().any(|slot| {
@@ -4838,6 +4962,7 @@ impl PatternScene {
             closures,
             slits,
             bands,
+            elastics,
             entry_ws,
             fin_ws,
             ..
@@ -4857,14 +4982,25 @@ impl PatternScene {
             return None;
         }
         gathers_of(slots, seam_slot, input.doc_edges, gathers);
-        let list = entry_pieces(slots, seam_slot, gathers, kept);
+        // The pieces a zip that is tried takes the elastic from are as before it opened them.
+        let mut gone = std::mem::take(&mut elastics.gone);
+        gone.clear();
+        if let Some(way_in::WayIn::Closures(set)) = trial {
+            elastics.let_go(set, (slots, seam_slot), gathers, &mut gone);
+        }
+        let is_gone = |k: usize| gone.get(k) == Some(&true);
+        let mut list = entry_pieces(slots, seam_slot, gathers, kept);
+        for (k, piece) in list.iter_mut().enumerate() {
+            if is_gone(k) {
+                piece.opened = piece.hemmed;
+            }
+        }
         let mut ring_list = recycle_rings(std::mem::take(ring_pieces));
         for (&i, piece) in seam_slot.iter().zip(&list) {
-            ring_list.push(ring_piece(
-                &slots[i as usize],
-                piece.gather,
-                input.doc_mirrored,
-            ));
+            ring_list.push(RingPiece {
+                outline: piece.opened,
+                ..ring_piece(&slots[i as usize], piece.gather, input.doc_mirrored)
+            });
         }
         let fits = of_last_cut(slots, seam_slot, input);
         let entry = fits.then(|| {
@@ -4911,6 +5047,7 @@ impl PatternScene {
         });
         *kept = recycle_entry(list);
         *ring_pieces = recycle_rings(ring_list);
+        elastics.gone = gone;
         entry
     }
 
@@ -4992,6 +5129,7 @@ impl PatternScene {
             need_mm: found.need_mm,
             have_mm: found.have_mm,
             shoulders: found.shoulders,
+            opened: found.silence.is_none() && !found.nowhere_open,
             ring,
             section_y: found.section_y,
             one_shoulder: found.one_shoulder,
@@ -5183,10 +5321,16 @@ impl PatternScene {
         let zip = fin.is_some_and(|fin| any(fin, &fin.zip));
         let faced = fin.is_some_and(|fin| any(fin, &fin.faced));
         let flounced = fin.is_some_and(|fin| any(fin, &fin.flounced));
+        let turned = fin.map_or(0.0, |fin| {
+            let along = fin.opened.edges.iter().zip(&fin.turned);
+            let along = along.filter(|(e, _)| e.curve == edge.curve.0);
+            along.map(|(_, &mm)| mm).fold(0.0, f64::max)
+        });
         if fin.is_some_and(|fin| any(fin, &fin.lapped)) {
             return 0.0;
         }
-        flounced_margin(faced_margin(margin(edges, edge, zip), faced), flounced)
+        let mm = margin(edges, edge, zip).max(turned);
+        flounced_margin(faced_margin(mm, faced), flounced)
     }
 
     /// Gives every slot the legs of its darts drawn as a V from the seam table, and the kinds
@@ -5523,7 +5667,11 @@ impl PatternScene {
     fn refresh_sewing(&mut self, open_centres: [bool; 2]) {
         let hem = self.has_hem();
         sewing_order(&self.seam_table, hem, &mut self.steps);
-        laps::caught_last(&self.laps.set, &self.seam_table, &mut self.steps);
+        let crotch = self.seam_table.crotch_line(|p| {
+            let slot = *self.seam_slot.get(p as usize)?;
+            Some(&self.slots.get(slot as usize)?.fin.opened)
+        });
+        laps::caught_last(&self.laps.set, &self.seam_table, crotch, &mut self.steps);
         self.next_view.closed_around = self.closed_around();
         let sewing = &mut self.next_view.sewing;
         sewing.clear();
@@ -5555,6 +5703,7 @@ impl PatternScene {
                 closure: None,
                 place: None,
                 bias: None,
+                elastic: None,
             }
         }));
         zip_steps(&self.closures, &self.steps, sewing);
@@ -5582,6 +5731,7 @@ impl PatternScene {
         laps::lap_steps(&self.laps.set, &self.facings, sewing);
         fly::fly_steps(&self.flies.set, sewing);
         flounces::flounce_step(&self.flounces.set, sewing);
+        elastics::hem_steps(&self.bands, sewing);
         self.refresh_spare();
     }
 
@@ -5618,6 +5768,7 @@ impl PatternScene {
         self.refresh_flies();
         self.refresh_collars();
         self.refresh_cuffs();
+        self.refresh_elastics();
         self.refresh_bands();
     }
 
@@ -5792,6 +5943,8 @@ impl PatternScene {
             let extra = &mut view.extras[i];
             extra.kind = if cut.cuff {
                 ExtraKind::Cuff
+            } else if cut.casing {
+                ExtraKind::Casing
             } else {
                 ExtraKind::Waistband
             };
@@ -6117,7 +6270,8 @@ fn same_collars(a: &PatternView, b: &PatternView) -> bool {
 }
 
 /// The steps of the sewing that make the garment as worn: not those of the facings, which are
-/// inside, nor those of the laps, nor those of the collar and the cuffs ([`same_collars`]), nor those of
+/// inside, nor those of the laps, nor those of the collar and the cuffs ([`same_collars`]), nor those of the
+/// elastics, which hold the edges of the pieces, nor those of
 /// the borders finished without a piece, nor that of the zip of no closure, which is there with them
 /// or with a band. The letters of a fly and of a flounce come after those of the facings, and move with them: they are of the paper.
 fn worn_steps(view: &PatternView) -> impl Iterator<Item = SewingStepView> + '_ {
@@ -6134,6 +6288,7 @@ fn worn_steps(view: &PatternView) -> impl Iterator<Item = SewingStepView> + '_ {
                 | SewingStepKind::WaistStrip
                 | SewingStepKind::Collar
                 | SewingStepKind::Cuff
+                | SewingStepKind::Elastic
         ) && (s.kind != SewingStepKind::Zip || s.closure.is_some())
     });
     steps.map(|s| SewingStepView {
@@ -6234,6 +6389,7 @@ fn zip_steps(set: &ClosureSet, steps: &[SeamStep], sewing: &mut Vec<SewingStepVi
                 closure: Some(k),
                 place: None,
                 bias: None,
+                elastic: None,
             },
         );
     }
@@ -6269,7 +6425,7 @@ struct EdgeSteps<'a> {
 /// Puts in `sewing`, after the seams and the zips and before the hem, the steps that finish the
 /// edges, in the order of the print (`mou_io::pdf`): the zip of no closure, the facings, the
 /// two sides a band goes over, the open centres, the collars, the strips on the bias, that of a
-/// waist, the bands, the cuffs.
+/// waist, the bands, the elastics in a casing, the cuffs.
 fn edge_steps(
     (bands, collars): (&BandSet, &CollarSet),
     facings: &FacingSet,
@@ -6284,6 +6440,7 @@ fn edge_steps(
         closure: None,
         place: None,
         bias: None,
+        elastic: None,
     };
     let lettered = |kind, label| SewingStepView {
         label,
@@ -6323,6 +6480,13 @@ fn edge_steps(
     let waist = waist.then(|| step(SewingStepKind::WaistStrip));
     let cuffs = bands.held_cuffs();
     let cuffs = cuffs.map(|c| lettered(SewingStepKind::Cuff, c.band.label));
+    let elastics = (0..).zip(bands.elastics());
+    let elastics = elastics.filter_map(|(k, e)| {
+        Some(SewingStepView {
+            elastic: Some(k),
+            ..lettered(SewingStepKind::Elastic, e.casing()?.label)
+        })
+    });
     let bands = bands.bands().iter().filter(|b| b.problem.is_none());
     let bands = bands.map(|b| lettered(SewingStepKind::Band, b.label));
     let hem = sewing.iter().rposition(|s| s.kind == SewingStepKind::Hem);
@@ -6334,7 +6498,8 @@ fn edge_steps(
     });
     let all = zip.into_iter().chain(facings).chain(crossed);
     let all = all.chain(open).chain(collars);
-    let all = all.chain(bias).chain(waist).chain(bands).chain(cuffs);
+    let all = all.chain(bias).chain(waist).chain(bands);
+    let all = all.chain(elastics).chain(cuffs);
     for (at, step) in (first..).zip(all) {
         sewing.insert(at, step);
     }
@@ -6364,11 +6529,8 @@ fn wheels_of(slots: &[Slot], edges: &Edges, mirrored: &Mirrored, out: &mut Vec<(
                 .iter()
                 .zip(&fin.hems)
                 .all(|(f, &hem)| !hem || f.curve != e.curve);
-            let edge = EdgeKey {
-                piece: slot.id,
-                curve: CurveId(e.curve),
-            };
-            if fin.hems.get(k) != Some(&true) || !first || fan <= 0.0 || edges.gathered(edge) {
+            let flares = fin.hems.get(k) == Some(&true) && first && fan > 0.0;
+            if !flares || slot.gathered(edges, CurveId(e.curve)) {
                 continue;
             }
             match out.iter_mut().find(|w| w.0 == e.curve) {
@@ -6475,7 +6637,9 @@ fn gathers_of(slots: &[Slot], seam_slot: &[u32], doc_edges: &Edges, out: &mut Ve
             };
             let free = slot.kinds.get(k) == Some(&PatternEdgeKind::Free);
             let ratio = slot.fin.fullness.get(k).copied().unwrap_or(1.0);
-            if free && doc_edges.gathered(key) {
+            // An elastic stretches as far as its border, and the casing is sewn to it flat.
+            let held = slot.fin.elastic_ratio(e.curve).is_some();
+            if free && doc_edges.gathered(key) && !held {
                 ratio
             } else {
                 1.0
@@ -6494,6 +6658,19 @@ fn sides_of(slots: &[Slot], seam_slot: &[u32], out: &mut Vec<Option<CentreSide>>
         let side = |k: usize| print.get(k).copied().flatten().map(|c| c.side);
         out.extend(edges.map(side));
     }
+}
+
+/// Edge `edge` of piece `piece` of the seam table in the document, and whether there is a zip on it.
+fn edge_key(
+    (slots, seam_slot): (&[Slot], &[u32]),
+    piece: u32,
+    edge: u32,
+) -> Option<(EdgeKey, bool)> {
+    let slot = slots.get(*seam_slot.get(piece as usize)? as usize)?;
+    let curve = CurveId(slot.fin.opened.edges.get(edge as usize)?.curve);
+    let zip = slot.fin.zip.get(edge as usize) == Some(&true);
+    let piece = slot.id;
+    Some((EdgeKey { piece, curve }, zip))
 }
 
 /// `slot` as the rings of the garment read it, with its part of [`gathers_of`].
@@ -6524,6 +6701,10 @@ fn free_gathers(slot: &Slot, doc_edges: &Edges) -> Vec<Option<PrintGather>> {
                 curve: CurveId(e.curve),
             };
             if kind != PatternEdgeKind::Free || ratio <= 1.0 || !doc_edges.gathered(key) {
+                return None;
+            }
+            // Its casing is as long as it is.
+            if fin.elastic_ratio(e.curve).is_some() {
                 return None;
             }
             let before = fin.hemmed.edges.get(k)?;
@@ -6995,11 +7176,7 @@ fn edge_views<'a>(
             let asked = matches!(kind, PatternEdgeKind::Free | PatternEdgeKind::Seam)
                 .then(|| fin.ask(e.curve))
                 .flatten();
-            let edge = EdgeKey {
-                piece: slot.id,
-                curve: CurveId(e.curve),
-            };
-            let flare = hem && !doc_edges.gathered(edge);
+            let flare = hem && !slot.gathered(doc_edges, CurveId(e.curve));
             let wheel_deg = if flare {
                 line_value(wheels, e.curve)
             } else {
@@ -7020,8 +7197,7 @@ fn edge_views<'a>(
                 allowance_mm: if fin.lapped.get(k) == Some(&true) {
                     0.0
                 } else {
-                    let mm = faced_margin(bare.allowance_mm, fin.faced.get(k) == Some(&true));
-                    flounced_margin(mm, fin.flounced.get(k) == Some(&true))
+                    fin.sewn_margin(k, bare.allowance_mm)
                 },
                 spread: opened.spread,
                 turn_deg,
@@ -7057,11 +7233,8 @@ fn opened_view(
     }
     let turn_deg = fin.turns.get(k).copied().unwrap_or(0.0);
     let gather = match kind {
-        PatternEdgeKind::Free => doc_edges
-            .gathered(EdgeKey {
-                piece: slot.id,
-                curve: CurveId(e.curve),
-            })
+        PatternEdgeKind::Free => slot
+            .gathered(doc_edges, CurveId(e.curve))
             .then(|| {
                 fin.hemmed.edges.get(k).map(|before| GatherView {
                     from_mm: e.len_mm,

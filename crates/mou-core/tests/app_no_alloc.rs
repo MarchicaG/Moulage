@@ -32,6 +32,8 @@
 //! landed inside a measured window.
 //! Without a GPU adapter it prints a warning and passes, unless `MOU_REQUIRE_GPU=1` is set.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/lines.rs"]
 mod lines;
 
@@ -44,9 +46,6 @@ use mou_render::{
     LINE_BUFFER_USAGES, LINE_INSTANCE_SIZE, LineBuffers, OffscreenTarget, PhysicalSize, Renderer,
     WgpuRenderer,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 /// Most blocks allocated by one drawing frame with GPU timers at steady state, all inside
 /// wgpu, with the wait that retires it ([`wait_idle`]). Measured on Metal (Apple M-series,
@@ -321,7 +320,7 @@ fn node_drag_frames(app: &mut App) -> (Frames, usize) {
 }
 
 fn main() {
-    frame_loop_adds_no_allocations_to_wgpu();
+    alone::run(frame_loop_adds_no_allocations_to_wgpu);
 }
 
 // One measurement after the other, in the order the app state needs.

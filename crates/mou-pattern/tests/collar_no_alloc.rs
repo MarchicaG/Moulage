@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts
 //! every block allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod band_common;
 
 use band_common::{Panel, Skirt};
@@ -12,10 +14,10 @@ use mou_pattern::band::{BandInput, BandPiece, BandSpec, waistband};
 use mou_pattern::collar::{CollarInput, CollarPart, CollarPiece, collar};
 use mou_pattern::outline::{CentreKind, PatternPiece};
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(nothing_is_allocated_once_the_buffers_have_grown);
+}
 
-#[test]
 fn nothing_is_allocated_once_the_buffers_have_grown() {
     let panel = Panel {
         waist: 110.0,

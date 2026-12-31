@@ -2,6 +2,7 @@ import type { CollarChip, CollarView, Command, CuffChip, CuffView, GestureId, Pa
 import { CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, FACING_DEFAULT_MM } from '../generated';
 import { strings } from '../strings';
 import { bandHeight, bandState } from './bandLogic';
+import { elasticOn } from './elasticLogic';
 import { facingState } from './facingLogic';
 import { letterOf } from './patternLogic';
 
@@ -18,7 +19,8 @@ export type NeckFinish = 'bias' | 'facing' | 'collar';
 type Table = Pick<
   PatternView,
   'pieces' | 'bands' | 'bandEdges' | 'waist' | 'entry' | 'faceable' | 'facings' | 'facingEdges' | 'collarable' | 'collars' | 'collarEdges' | 'cuffable' | 'cuffs' | 'cuffEdges'
->;
+> &
+  Partial<Pick<PatternView, 'elastics' | 'elasticEdges'>>;
 
 /** What the choice of a neckline shows; `null` when the line selected is not one. */
 export interface CollarState {
@@ -87,13 +89,16 @@ export function collarState(pattern: Table | null, selection: SelectionView | nu
 /** The commands of a tap on `to`: what is there goes and the new one comes in one gesture, so in one step of Annulla. */
 export function finishTap(state: CollarState, to: NeckFinish, gesture: GestureId): Command[] {
   if (to === state.chosen || (to === 'collar' && !state.can)) return [];
+  // The core knows what the strip takes the place of, and names the step after it.
+  if (to === 'bias') return [{ type: 'setBias', curve: state.curve, gesture }, { type: 'endGesture', gesture }];
   const { band, facing, collar } = state.has;
   const cmds: Command[] = [];
   if (band !== null) cmds.push({ type: 'edit', edit: { type: 'setBand', curve: band, mm: null }, gesture });
-  if (facing !== null && to !== 'facing') cmds.push({ type: 'edit', edit: { type: 'setFacing', curve: facing, mm: null }, gesture });
-  if (collar !== null && to !== 'collar') cmds.push({ type: 'setCollar', curve: collar, on: false, gesture });
+  // The step of Annulla is named after its first edit: what was chosen comes before what it takes the place of.
   if (to === 'facing' && facing === null) cmds.push({ type: 'edit', edit: { type: 'setFacing', curve: state.curve, mm: FACING_DEFAULT_MM }, gesture });
   if (to === 'collar') cmds.push({ type: 'setCollar', curve: state.curve, on: true, gesture });
+  if (facing !== null && to !== 'facing') cmds.push({ type: 'edit', edit: { type: 'setFacing', curve: facing, mm: null }, gesture });
+  if (collar !== null && to !== 'collar') cmds.push({ type: 'setCollar', curve: collar, on: false, gesture });
   return [...cmds, { type: 'endGesture', gesture }];
 }
 
@@ -132,7 +137,8 @@ export function cuffState(pattern: Table | null, selection: SelectionView | null
     const state = { curve, on: false, heightMm: CUFF_DEFAULT_MM, holds: false, tone: 'info' } as const;
     if (most === null) return { ...state, disabled: true, help: strings.cuff.noRoom };
     if (chip?.problem !== undefined) return { ...state, disabled: true, help: strings.cuff.problem[chip.problem] };
-    return { ...state, disabled: false, help: `${strings.cuff.offer} ${strings.cuff.ends}` };
+    const after = elasticOn(pattern, curve) === null ? strings.cuff.ends : strings.elastic.instead;
+    return { ...state, disabled: false, help: `${strings.cuff.offer} ${after}` };
   }
   const state = { curve: cuff.curve, on: true, disabled: false, heightMm: cuff.heightMm };
   if (cuff.problem !== null) return { ...state, holds: false, help: strings.cuff.problem[cuff.problem], tone: 'warn' };

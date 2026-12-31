@@ -4,6 +4,9 @@ Moulage is free, open source software for digital draping: you trace lines on a 
 you the real sewing pattern, with seam allowances, notches and sewing steps, ready to print.
 It is written in Rust with wgpu, and runs in the browser and as a desktop app.
 
+**[Try it in your browser](https://marchicag.github.io/Moulage/)**, nothing to install: it needs WebGPU
+(a recent Chrome, Edge or Safari). What you draw stays on your computer.
+
 ![A shirt on the body, and the pattern sheet Moulage printed for it](docs/images/shirt-and-pattern.jpg)
 
 *The reference shirt at Italian size 44, as the program draws it on the body, and its A0 sheet.*
@@ -13,7 +16,7 @@ It is written in Rust with wgpu, and runs in the browser and as a desktop app.
 - **From the body to the pattern.** Lines traced on the body (geodesics, snapping to bust, waist,
   hips, centre lines) cut the surface into pieces; each piece is flattened and gets its seams,
   allowances, notches, grainline and hems.
-- **Shaping.** Ease, darts, pleats, flare, gathering, mirrored halves, cascading flounces.
+- **Shaping.** Ease, darts, pleats, flare, gathering, elastic, mirrored halves, cascading flounces.
 - **What closes a garment.** Zips, buttons and laps, waistbands, facings, fly, side pockets, shirt
   collar with stand, cuffs. The program says whether the garment can be put on, and why not.
 - **Printing.** PDF on A4 tiles or A0, with a cover (measurements, fabric to buy, sewing order) in
@@ -22,7 +25,7 @@ It is written in Rust with wgpu, and runs in the browser and as a desktop app.
   fabrics, with the garment's own collisions.
 - **Sizes.** One female body, Italian sizes 38 to 54 or your own measurements.
 - **Files.** A project is a readable `.mou.json`; only source data is saved.
-- **Checks.** Nineteen reference garments in `tests/golden/`; at three sizes each, matching seams
+- **Checks.** Twenty-one reference garments in `tests/golden/`; at three sizes each, matching seams
   differ by 0.04 mm at worst.
 
 ## What does not work yet
@@ -37,9 +40,10 @@ Be warned before you cut good fabric.
   fast tests on Linux and Windows too, but without a GPU: nobody has seen the cloth
   fall there. The desktop app needs macOS 26 or later; on Linux the system webview has no WebGPU.
 - **Browsers.** WebGPU is required (recent Chrome, Edge or Safari); there is no WebGL fallback.
-- **Cloth.** The fabrics are presets, not measured cloth; canvas and wool fall almost alike. After
+- **Cloth.** The fabrics are presets, not measured cloth; canvas and wool fall almost alike, and a
+  garment with a flounce hangs a little stiff. After
   many tugs a skirt panel can stay crossed (about 1 time in 100). No linings or layered garments.
-- **Garments.** No elastic and no pressed pleats yet (both in progress), no male or child body.
+- **Garments.** No pressed pleats yet (in progress), no male or child body.
 - **Known flaws.** A point at the hip hem of a lengthened bodice; flounce waves not always even.
 - **From a sentence to a garment.** The sketch format exists in the core; nothing calls a model yet.
 - **No industrial formats** (DXF-AAMA/ASTM), no 2D pattern drafting tools beyond small edits.

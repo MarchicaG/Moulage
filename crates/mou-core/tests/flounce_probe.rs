@@ -898,6 +898,8 @@ fn fall(built: &Built, field: &SdfGrid) -> Fall {
             growth: grown,
             ramp: grown,
             compression: COMPRESSION_SOFT,
+            // As the product: a garment with a flounce is left to the soft thread.
+            buckle: !garment.has_flounce(),
             ..Settings::default()
         };
         touch::step(

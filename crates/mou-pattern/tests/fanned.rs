@@ -84,7 +84,11 @@ fn dropped(
         .iter()
         .map(|c| *c == Some(CentreKind::Fold))
         .collect();
-    let rigid = Rigid { centre, legs: &[] };
+    let rigid = Rigid {
+        centre,
+        legs: &[],
+        rise: &[],
+    };
     let (mut hem, mut opening) = (HemWorkspace::new(), SpreadWorkspace::new());
     let done = drop_hem_fanned(
         &mut out,
@@ -121,7 +125,11 @@ fn opened(
     centre: &[Option<CentreKind>],
 ) -> Result<(PatternPiece, Spread), SpreadError> {
     let mut out = piece.clone();
-    let rigid = Rigid { centre, legs: &[] };
+    let rigid = Rigid {
+        centre,
+        legs: &[],
+        rise: &[],
+    };
     let (done, _) = spread_to_fan(&mut out, HEM, fan, rigid, &mut SpreadWorkspace::new())?;
     Ok((out, done))
 }
@@ -356,7 +364,7 @@ proptest! {
             return Ok(());
         };
         let centre = panel.centre();
-        let rigid = Rigid { centre: &centre, legs: &[] };
+        let rigid = Rigid { centre: &centre, legs: &[], rise: &[] };
         let as_it_is = plain(&piece, mm, &centre);
         let (long, done) = dropped(&piece, mm, fan, &centre);
 

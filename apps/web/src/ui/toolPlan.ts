@@ -1,9 +1,10 @@
 import type { InteractionView, PatternView } from '../generated';
 import { bandState } from './bandLogic';
 import { collarState, cuffState } from './collarLogic';
+import { elasticState } from './elasticLogic';
 import { facingState } from './facingLogic';
 import { flounceState } from './flounceLogic';
-import { centreLoss, neckLoss, seamLoss, withLoss } from './lossLogic';
+import { centreLoss, neckLoss, seamLoss, withLoss, withOffLoss } from './lossLogic';
 import { centreChoice } from './patternLogic';
 import { pocketState } from './pocketLogic';
 import { slitState } from './slitLogic';
@@ -14,8 +15,8 @@ import { zipState } from './zipLogic';
  * "More", and one sentence. The states are those of the rows; here is only which of them are in sight.
  */
 
-/** In the order they are shown. An elastic goes after `band`: both are ways to finish a waist. */
-export const TOOL_ORDER = ['centre', 'zip', 'slit', 'pocket', 'band', 'facing', 'collar', 'cuff', 'flounce'] as const;
+/** In the order they are shown. The ways to finish a waist or the end of a sleeve come together: `band` or `cuff`, then `elastic`. */
+export const TOOL_ORDER = ['centre', 'zip', 'slit', 'pocket', 'band', 'cuff', 'elastic', 'facing', 'collar', 'flounce'] as const;
 export type ToolKind = (typeof TOOL_ORDER)[number];
 
 export interface Tool {
@@ -60,7 +61,7 @@ export function planTools(tools: readonly Tool[], kept: readonly ToolKind[], ope
   return { shown: inSight.map((t) => t.kind), folded: tools.length - inSight.length, says: TOOL_ORDER.filter((k) => says.has(k)) };
 }
 
-type Now = Pick<InteractionView, 'mode' | 'selection' | 'closure' | 'slit' | 'pocket' | 'flounce' | 'collar' | 'cuff' | 'losses' | 'buttonsShut'>;
+type Now = Pick<InteractionView, 'mode' | 'selection' | 'closure' | 'slit' | 'pocket' | 'flounce' | 'collar' | 'cuff' | 'elastic' | 'losses' | 'buttonsShut'>;
 
 /** The tools of what is selected, as their rows have them. `centre`: the choice of the centre is here too. */
 export function toolsOf(pattern: PatternView | null, now: Now | null, place: 'table' | 'lines', centre: boolean): Tool[] {
@@ -80,13 +81,15 @@ export function toolsOf(pattern: PatternView | null, now: Now | null, place: 'ta
   const pocket = pocketState(now.pocket, pattern);
   put('pocket', pocket && withLoss(pocket, losses?.pocket));
   const band = bandState(pattern, selection);
-  put('band', band && withLoss(band, losses?.band, 'facing'), band?.on === true && band.holds);
+  put('band', band && withLoss(band, losses?.band, 'facing', 'elastic'), band?.on === true && band.holds);
   const collar = collarState(pattern, selection, now.collar);
   if (collar !== null) put('collar', { on: true, tone: neckLoss(collar, losses).tone });
   const facing = collar === null ? facingState(pattern, selection) : null;
-  put('facing', facing && withLoss(facing, losses?.facing, 'band'));
+  put('facing', facing && withLoss(facing, losses?.facing, 'band', 'elastic'));
   const cuff = cuffState(pattern, selection, now.cuff);
-  put('cuff', cuff && withLoss(cuff, losses?.cuff), cuff?.on === true && cuff.holds);
+  put('cuff', cuff && withOffLoss(withLoss(cuff, losses?.cuff, 'elastic'), losses?.cuff), cuff?.on === true && cuff.holds);
+  const elastic = elasticState(pattern, selection, now.elastic);
+  put('elastic', elastic && withOffLoss(withLoss(elastic, losses?.elastic), losses?.elastic), elastic?.on === true && elastic.holds);
   put('flounce', flounceState(pattern, selection, now.flounce, place));
   return TOOL_ORDER.flatMap((kind) => {
     const tool = found.get(kind);

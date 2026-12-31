@@ -256,7 +256,12 @@ fn opens(said: &str) -> Option<String> {
         "Close the cuff",
         "Gather the end of the sleeve",
         "Fold the cuff",
-    ]) {
+        // Of an elastic in its casing.
+        "Fold the casing",
+        "Cut the elastic",
+        "Sew down the bit of the casing",
+    ]) || said.starts_with("Cut ") && said.contains(" of the elastic ")
+    {
         return None;
     }
     let lettered = said.starts_with("Sew ") && letters_in(said).len() == 1;
@@ -267,6 +272,7 @@ fn opens(said: &str) -> Option<String> {
         "fly facing",
         "lay the flounce on",
         "lay the cuff round",
+        "lay the casing on",
     ];
     let edge = |s: &str| ["neckline", "armhole", "top edge", "button edge", "edge"].contains(&s);
     let faced =
@@ -295,6 +301,12 @@ fn opens(said: &str) -> Option<String> {
         "collar".into()
     } else if starts(&["Prepare the cuff"]) {
         "cuff".into()
+    } else if starts(&[
+        "Close the casing",
+        "Join the pieces of the casing",
+        "Make the hem at the end",
+    ]) {
+        "elastic".into()
     } else if starts(&["Put the "]) {
         "zip".into()
     } else if starts(&["Sew on the strip of the waistband"]) {
@@ -330,6 +342,9 @@ fn opens(said: &str) -> Option<String> {
 /// there.
 fn opens_it(said: &str) -> Option<String> {
     let starts = |heads: &[&str]| heads.iter().any(|h| said.starts_with(h));
+    if starts(&["Unisci i pezzi della coulisse"]) {
+        return Some("elastic".into());
+    }
     if starts(&[
         // Of a facing and a row of buttons.
         "Fai lo zigzag lungo il bordo",
@@ -356,19 +371,28 @@ fn opens_it(said: &str) -> Option<String> {
         "Chiudi il polsino",
         "Arriccia il fondo della manica",
         "Piega il polsino",
-    ]) || starts(&["Cuci "])
-        && [
-            ": appoggia il volant sul dritto",
-            ": con la manica sul dritto appoggia il polsino",
-            ": con il capo sul dritto appoggia la paramontura",
-        ]
-        .iter()
-        .any(|w| said.contains(w))
+        // Of an elastic in its casing.
+        "Piega la coulisse",
+        "Taglia l'elastico",
+        "Cuci il tratto della coulisse",
+    ]) || said.starts_with("Taglia ") && said.contains(" dell'elastico ")
+        || starts(&["Cuci "])
+            && [
+                ": appoggia il volant sul dritto",
+                ": con la manica sul dritto appoggia il polsino",
+                ": appoggia la coulisse sul capo",
+                ": con il capo sul dritto appoggia la paramontura",
+            ]
+            .iter()
+            .any(|w| said.contains(w))
     {
         return None;
     }
     Some(if let Some(rest) = said.strip_prefix("Chiudi le pince ") {
         let end = rest.find(", una alla volta").expect("the darts");
+        format!("dart {}", letters_in(&rest[..end]))
+    } else if let Some(rest) = said.strip_prefix("Chiudi la pince ") {
+        let end = rest.find(". ").expect("the dart");
         format!("dart {}", letters_in(&rest[..end]))
     } else if starts(&["Prepara il volant", "Prima di attaccare il volant"]) {
         "flounce".into()
@@ -380,14 +404,16 @@ fn opens_it(said: &str) -> Option<String> {
         "collar".into()
     } else if starts(&["Prepara i polsini", "Prepara il polsino"]) {
         "cuff".into()
+    } else if starts(&["Chiudi la coulisse", "Fai l'orlo in fondo"]) {
+        "elastic".into()
     } else if starts(&["Metti la cerniera"]) {
         "zip".into()
     } else if starts(&["Cuci la striscia del cinturino"]) {
         "waist strip".into()
-    } else if let Some((edges, _)) = said
-        .strip_prefix("Rifinisci ")
-        .and_then(|s| s.split_once(" con le strisce in sbieco"))
-    {
+    } else if let Some((edges, _)) = said.strip_prefix("Rifinisci ").and_then(|s| {
+        let many = s.split_once(" con le strisce in sbieco");
+        many.or_else(|| s.split_once(" con la striscia in sbieco"))
+    }) {
         let edges = edges
             .replace("lo scollo", "the neckline")
             .replace("i giri manica", "the armholes");
@@ -401,6 +427,21 @@ fn opens_it(said: &str) -> Option<String> {
     })
 }
 
+/// A step without the sizes it is of, where it is not the same at every one: that of the first.
+fn bare(said: &str) -> String {
+    let is_sizes = |head: &str| {
+        let words = head.split([' ', ',']).filter(|w| !w.is_empty());
+        // "Taglia" is also "cut".
+        let own = "For size sizes Size Sizes Taglia Taglie IT and e";
+        let mut words = words.map(|w| w.parse::<u32>().is_ok() || own.split(' ').any(|o| o == w));
+        words.all(|known| known)
+    };
+    match said.split_once(": ").filter(|(head, _)| is_sizes(head)) {
+        Some((_, own)) => own[..1].to_uppercase() + &own[1..],
+        None => said.to_owned(),
+    }
+}
+
 /// The steps the paragraphs open. A flounce of several rings opens with making it, one of a ring alone
 /// with its hem, which is the second paragraph of the others.
 fn opened(said: &[String], lang: Lang) -> Vec<String> {
@@ -408,7 +449,7 @@ fn opened(said: &[String], lang: Lang) -> Vec<String> {
         Lang::En => opens,
         Lang::It => opens_it,
     };
-    let mut out: Vec<String> = said.iter().filter_map(|s| opens(s)).collect();
+    let mut out: Vec<String> = said.iter().filter_map(|s| opens(&bare(s))).collect();
     out.dedup_by(|a, b| a == b && a == "flounce");
     out
 }
@@ -431,6 +472,7 @@ fn listed(engine: &Engine) -> Vec<String> {
             SewingStepKind::Facing | SewingStepKind::Lap => "facings".into(),
             SewingStepKind::Collar => "collar".into(),
             SewingStepKind::Cuff => "cuff".into(),
+            SewingStepKind::Elastic => "elastic".into(),
             SewingStepKind::Pocket => "pocket".into(),
             SewingStepKind::Slit => "slit".into(),
             SewingStepKind::Flounce => "flounce".into(),
@@ -526,16 +568,7 @@ fn the_list_and_the_print_have_the_same_steps() {
             }
             let said = printed(&mut open(&json, 44, with), &SIZES, Lang::En);
             let said = said.unwrap_or_else(|why| panic!("{name}: {why}"));
-            // A step of some sizes alone says it first.
-            let bare = |s: &String| {
-                let own = s.strip_prefix("For size").and_then(|s| s.split_once(": "));
-                own.map_or_else(
-                    || s.clone(),
-                    |(_, said)| said[..1].to_uppercase() + &said[1..],
-                )
-            };
-            let bare: Vec<String> = said.iter().map(bare).collect();
-            let print = opened(&bare, Lang::En);
+            let print = opened(&said, Lang::En);
             for (list, size) in lists.iter().zip(SIZES) {
                 assert!(
                     within(list, &print),
@@ -554,7 +587,7 @@ fn the_list_and_the_print_have_the_same_steps() {
     assert!(single >= 100 && nested >= 20, "{single} {nested}");
     for kind in [
         "dart", "sew", "zip", "fly", "band", "facings", "pocket", "slit", "hem", "buttons", "open",
-        "bias", "waist", "flounce", "overlap",
+        "bias", "waist", "flounce", "overlap", "elastic",
     ] {
         assert!(seen.iter().any(|s| s == kind), "no garment with {kind}");
     }
@@ -628,4 +661,45 @@ fn a_collar_and_cuffs_have_the_same_steps_in_both_languages() {
     };
     let steps = ["facings", "collar", "bias the armholes", "buttons"];
     same_in_both_languages("abito-chemisier", make, &steps);
+}
+
+/// An elastic at a waist, with the other hems after it; one there and one in every hem, so that there is
+/// no other; and in the sleeves of a shirt with its buttons, which come last.
+#[test]
+fn an_elastic_has_the_same_steps_in_both_languages() {
+    type Case = (
+        &'static str,
+        &'static [(u32, f64)],
+        usize,
+        &'static [&'static str],
+    );
+    let cases: [Case; 4] = [
+        ("gonna-guidata", &[(0, 25.0)], 1, &["elastic", "hem"]),
+        ("pantaloni", &[(0, 25.0), (1, 10.0)], 2, &["elastic"]),
+        ("pantaloni", &[(1, 10.0)], 1, &["elastic"]),
+        (
+            "camicetta",
+            &[(11, 10.0)],
+            1,
+            &["elastic", "hem", "buttons"],
+        ),
+    ];
+    for (name, on, count, with) in cases {
+        let make = |size| {
+            let mut engine = collared::load_plain(name, size);
+            for &(curve, mm) in on {
+                let (curve, mm, gesture) = (CurveId(curve), Some(mm), GestureId(7));
+                engine.submit(Command::SetElastic { curve, mm, gesture });
+                engine.submit(Command::EndGesture { gesture });
+                assert!(engine.settle() < mou_core::SETTLE_MAX_UPDATES);
+            }
+            let list = listed(&engine);
+            let own = list.iter().filter(|s| *s == "elastic").count();
+            assert_eq!(own, count, "{name}: {list:?}");
+            let hem = with.contains(&"hem");
+            assert_eq!(list.iter().any(|s| s == "hem"), hem, "{name}: {list:?}");
+            engine
+        };
+        same_in_both_languages(name, make, with);
+    }
 }

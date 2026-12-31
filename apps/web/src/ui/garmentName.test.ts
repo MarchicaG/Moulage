@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClient } from '../core/fakeClient';
+import { setLanguage } from '../i18n';
 import { fileName } from './fileLogic';
 import { NAME_KEY, garmentName, nameFromFile } from './garmentName';
 import { openFile, startNew, startResume } from './fileSession';
@@ -45,6 +46,23 @@ describe('garment name', () => {
     garmentName.proposeFrom('gonna-estiva.mou.json', mem);
     expect(garmentName.get()).toBe('gonna estiva');
     garmentName.proposeFrom('altro.mou.json', mem);
+    expect(garmentName.get()).toBe('gonna estiva');
+  });
+
+  it('is the one of the example opened, in the language in use', () => {
+    garmentName.set('La mia gonna', mem);
+    garmentName.fromExample('abito-tasche', mem);
+    expect(fileName(garmentName.get())).toBe('abito-con-tasche.mou.json');
+    setLanguage('en');
+    try {
+      garmentName.fromExample('abito-monospalla', mem);
+      expect(garmentName.get()).toBe('One-shoulder dress');
+      expect(fileName(garmentName.get())).toBe('one-shoulder-dress.mou.json');
+    } finally {
+      setLanguage('it');
+    }
+    // A file opened after an example is not called like the example, whatever the language now.
+    garmentName.proposeFrom('gonna-estiva.mou.json', mem);
     expect(garmentName.get()).toBe('gonna estiva');
   });
 

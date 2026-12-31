@@ -1,5 +1,5 @@
 {
-  "_comment": "Absolute budgets checked by scripts/checks/bench.mjs. core/*: provisional, not in docs/PLAN.md, and far above the first measurement (about 10x for core/edit_json and core/update_full, 80-140x for the others): they only catch gross regressions, the 10% check against the per-machine baseline does the fine work. gpu/*: PLAN 'Render per frame'. mesh/*, geodesic/*, real/*: PLAN for pick_ray and geodesic, the rest provisional (docs/plans/M1.md, section 7). body_asset_bytes: provisional. wasm_gzip_bytes: PLAN 'Bundle WASM'; read also by scripts/checks/wasm.mjs. scene/export_pdf: provisional (M2-T30). scene/export_pdf_sizes3: M5-T09, three sizes nested after the check. pattern/flatten_5k and pattern/flatten_5k_fold: the flattening up to its preview since M3-T13b; pattern/flatten_5k_settled: all the way to where the piece settles, provisional (M3-T13b: 38 ms measured). body/ease_field: provisional (M3-T30: 2.9 ms measured); it runs when the form changes, not at every frame, and does not fit in scene/body_update. body/passage: provisional (M8-T01: 1.1 ms measured with the machine at work); once per body, not per frame. body/place_point: one point of a sketch (M6-T03), mean over the placements of the M6 sketches; 40 points fit in 8 ms of the 1.5 s check (docs/plans/M6.md, section 6). scene/sketch_plan: the plan of the edits of the one-shoulder dress from its sketch (M6-T04, docs/plans/M6.md section 15). scene/sketch_plan_worst: the longest slice of the plan of the sketches with the most work for one (a band of 16 columns, 40 points, 18 lines, 7 pieces, a wheel on the waist and the ring; the same band with 24 soft lines on 38 points), as a slice of the check (review M6-a-1 M5, M6-a-2 m13). scene/sketch_check and scene/sketch_check_slice: the verification of that sketch on its service engine, the first of a session, whole and its longest update (M6-T05, docs/plans/M6.md sections 6 and 15). scene/sketch_apply: the longest update from the one that accepts a sketch and puts its garment on the scene to the one after which the scene has caught up with it (M6-T06, docs/plans/M6.md section 15). real/drape_rest_abito_44: PLAN, measured by the headless runner (`--until-still`, `restMs`), not by criterion (M4-T28).",
+  "_comment": "Absolute budgets checked by scripts/checks/bench.mjs. core/*: provisional, not in docs/PLAN.md, and far above the first measurement (about 10x for core/edit_json and core/update_full, 80-140x for the others): they only catch gross regressions, the 10% check against the per-machine baseline does the fine work. gpu/*: PLAN 'Render per frame'. mesh/*, geodesic/*, real/*: PLAN for pick_ray and geodesic, the rest provisional (docs/plans/M1.md, section 7). body_asset_bytes: provisional. wasm_gzip_bytes: PLAN 'Bundle WASM'; read also by scripts/checks/wasm.mjs. scene/export_pdf: provisional (M2-T30). scene/export_pdf_sizes3: M5-T09, three sizes nested after the check. pattern/flatten_5k and pattern/flatten_5k_fold: the flattening up to its preview since M3-T13b; pattern/flatten_5k_settled: all the way to where the piece settles, provisional (M3-T13b: 38 ms measured). body/ease_field: provisional (M3-T30: 2.9 ms measured); it runs when the form changes, not at every frame, and does not fit in scene/body_update. body/passage: provisional (M8-T01: 1.1 ms measured with the machine at work); once per body, not per frame. body/place_point: one point of a sketch (M6-T03), mean over the placements of the M6 sketches; 40 points fit in 8 ms of the 1.5 s check (docs/plans/M6.md, section 6). scene/sketch_plan: the plan of the edits of the one-shoulder dress from its sketch (M6-T04, docs/plans/M6.md section 15). scene/sketch_plan_worst: the longest slice of the plan of the sketches with the most work for one (a band of 16 columns, 40 points, 18 lines, 7 pieces, a wheel on the waist and the ring; the same band with 24 soft lines on 38 points), as a slice of the check (review M6-a-1 M5, M6-a-2 m13). scene/sketch_check and scene/sketch_check_slice: the verification of that sketch on its service engine, the first of a session, whole and its longest update (M6-T05, docs/plans/M6.md sections 6 and 15). scene/sketch_apply: the longest update from the one that accepts a sketch and puts its garment on the scene to the one after which the scene has caught up with it (M6-T06, docs/plans/M6.md section 15). real/drape_rest_abito_44 and real/drape_rest_gonna_elastico_44: PLAN, measured by the headless runner (`--until-still`, `restMs`), not by criterion (M4-T28).",
   "core/edit_merged": { "max": 1000, "unit": "ns" },
   "core/edit_json": { "max": 10000, "unit": "ns" },
   "core/undo_redo": { "max": 1000, "unit": "ns" },
@@ -108,6 +108,8 @@
   "scene/sketch_apply": { "max": 16, "unit": "ms" },
   "scene/ease_drag": { "max": 16, "unit": "ms" },
   "scene/ease_drag_held": { "max": 16, "unit": "ms" },
+  "scene/tap_losses": { "max": 16, "unit": "ms" },
+  "scene/tap_losses_first": { "max": 16, "unit": "ms" },
   "scene/entry_check": { "max": 1, "unit": "ms" },
   "scene/entry_worn": { "max": 1, "unit": "ms" },
   "scene/zip_drag": { "max": 1, "unit": "ms" },
@@ -118,6 +120,7 @@
   "scene/collars_camicetta": { "max": 0.3, "unit": "ms" },
   "scene/cuff_drag": { "max": 1, "unit": "ms" },
   "scene/cuff_put": { "max": 16, "unit": "ms" },
+  "scene/elastic_put": { "max": 1, "unit": "ms" },
   "pattern/dart_slit": { "max": 1, "unit": "ms" },
   "pattern/dart_proposal": { "max": 150, "unit": "ms", "from": "D" },
   "sim/mesh_piece_5k": { "max": 10, "unit": "ms", "from": "A" },
@@ -134,9 +137,11 @@
   "gpu/sim_abito_fall": { "max": 8, "unit": "ms" },
   "gpu/sim_abito_volant_fall": { "max": 8, "unit": "ms" },
   "gpu/sim_gonna_ruota_volant_fall": { "max": 8, "unit": "ms" },
+  "gpu/sim_gonna_elastico_fall": { "max": 8, "unit": "ms" },
   "sim/sdf_body": { "max": 400, "unit": "ms", "from": "B" },
   "scene/drape_idle": { "max": 0.05, "unit": "ms", "from": "B" },
   "gpu/frame": { "max": 14, "unit": "ms", "from": "B" },
   "real/drape_rest_abito_44": { "max": 5000, "unit": "ms" },
+  "real/drape_rest_gonna_elastico_44": { "max": 5000, "unit": "ms" },
   "body_asset_bytes": { "max": 4194304, "warn": 2621440 }
 }

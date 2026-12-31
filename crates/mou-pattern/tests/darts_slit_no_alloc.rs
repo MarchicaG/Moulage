@@ -8,15 +8,15 @@
 //! counts every block allocated by the process, so nothing else may run
 //! concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use glam::DVec3;
 use mou_mesh::cut::{CutMesh, CutWorkspace, Overlay, cut, overlay};
 use mou_mesh::shapes;
 use mou_mesh::{PathPoint, Topology, VertexId};
 use mou_pattern::darts::{SlitError, SlitWorkspace, slit};
 use mou_pattern::piece::{PieceMesh, PieceWorkspace, extract};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -35,7 +35,10 @@ fn check_blocks(topo: &Topology) -> u64 {
 
 const CELLS: u32 = 12;
 
-#[test]
+fn main() {
+    alone::run(a_slit_does_not_allocate_once_the_buffers_have_grown);
+}
+
 fn a_slit_does_not_allocate_once_the_buffers_have_grown() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

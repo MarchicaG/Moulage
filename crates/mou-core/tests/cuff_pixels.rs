@@ -167,12 +167,14 @@ fn the_hand_is_free() {
             pairs.filter(|&(a, b)| is_green(a) && !is_green(b)).count()
         };
         // Not from the side, where a wide cuff is in front of the hip; from behind it hangs in front of
-        // the thumb.
-        for (view, part) in [(0, 10), (2, 4)] {
+        // the thumb. Two sevenths from behind, where it was a quarter while the sleeve above the cuff
+        // was crushed flat (`mou_sim::cpu::BUCKLE_MM2`): the cuff ends where it did and hangs rounder,
+        // at 54 5,864 pixels of 22,354 (26.2%) where they were 5,273 of 22,790.
+        for (view, [part, of]) in [(0, [10, 1]), (2, [7, 2])] {
             let (own, beyond) = (hidden(1, view), hidden(2, view));
             println!("{size} {view}: {own} pixels of the hand hidden, {beyond} beyond the line");
             assert!(beyond > 5_000, "{size} {view}: {beyond}");
-            assert!(own * part < beyond, "{size} {view}: {own} of {beyond}");
+            assert!(own * part < beyond * of, "{size} {view}: {own} of {beyond}");
         }
     }
 }

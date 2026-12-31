@@ -24,6 +24,8 @@ export const table = {
     [tight === null ? '' : `tira del ${tight}%`, loose === null ? '' : `abbonda del ${loose}%`].filter((t) => t !== '').join(', '),
   /** `strain` when it is the whole sentence, after the name of the piece. */
   strainOnBody: (strain: string) => `${strain} rispetto al corpo`,
+  /** After the sentence of a piece that pulls: what it has to spare is somewhere else on it, and is said apart. */
+  spareElsewhere: (loose: number) => `Altrove abbonda del ${loose}%.`,
   legend: 'Legenda',
   sewCentre: 'Cuci il centro',
   /** A piece refused on the fold, where another place already says why. */
@@ -42,8 +44,9 @@ export const table = {
   /** The letters of the seams on the selected line. */
   seamName: (letters: readonly string[]) => (letters.length === 1 ? `Cucitura ${letters[0]}` : `Cuciture ${letters.join('+')}`),
   dartName: (letter: string) => `Pince ${letter}`,
-  allowance: (mm: number) => `margine ${mm} mm`,
-  hemDrop: (mm: number) => `allungato di ${mm} mm`,
+  /** The readout of an edge is in centimetres, as a tape measure reads: `size` comes with its unit ("1,5 cm"). */
+  allowance: (size: string) => `margine ${size}`,
+  hemDrop: (size: string) => `allungato di ${size}`,
   hemHandle: 'Trascina in basso per allungare l\'orlo',
   /** Beside the finger while the hem is dragged; `notYet` while it is dragged up and does not fit yet. */
   hemDragged: (mm: number, notYet: boolean) => `orlo +${mm} mm${notYet ? ' · non entra ancora' : ''}`,
@@ -63,7 +66,7 @@ export const table = {
   buttonsHelp: (mm: number) => `Bottoni da ${mm} mm: le due parti si sormontano, asole a destra e bottoni a sinistra.`,
   /** Before the tap (`InteractionView.buttonsShut`). `at`: where the garment opens now, one of `zip.place`. */
   buttonsShut: {
-    first: (at: string) => `Con i bottoni solo qui il capo non si infila più: adesso si apre${at}. Metti prima una cerniera lì, poi i bottoni.`,
+    first: (at: string) => `Il capo si apre${at}. I bottoni qui prendono il posto di quell’apertura, e non ci si entra più. Metti prima una cerniera lì, poi i bottoni.`,
     instead: 'Con i bottoni qui il capo non si infila più: si fermano più in alto di quanto serve. Usa una cerniera su questo centro.',
     none: 'Con i bottoni qui il capo non si infila più.',
   },
@@ -81,10 +84,10 @@ export const table = {
     open: 'Aperto: resta aperto, per esempio per indossare il capo.',
   } satisfies Record<CentreName, string>,
   /** The opening of an edge (D51): the ratio "1,6", and the millimetres it adds. */
-  spreadReadout: (ratio: string) => `aperto ×${ratio}`,
-  spreadAdded: (mm: number) => `+${mm} mm`,
+  /** An edge opened: how much longer it is now, and by how many times. */
+  spreadOpens: (size: string, ratio: string) => `si apre di ${size} (×${ratio})`,
   /** The fan of a piece along a hem, degrees. */
-  fan: (deg: string) => `ventaglio ${deg}°`,
+  fan: (deg: string) => `a ventaglio di ${deg}°`,
   /** An opening that does not fit, after what was asked. */
   notFit: (asked: string) => `${asked} · non entra`,
   /** The turn of the whole garment, by its degrees. */
@@ -93,6 +96,9 @@ export const table = {
   /** A line tied in: from the printed length to the one sewn, mm. */
   gatherFrom: (from: number, to: number) => `arricciare da ${from} a ${to} mm`,
   easeFrom: (from: number, to: number) => `molleggiare da ${from} a ${to} mm`,
+  /** The same in the readout of the edge: what the edge does, `to` with its unit. */
+  gathers: (from: string, to: string) => `si arriccia da ${from} a ${to}`,
+  eases: (from: string, to: string) => `si molleggia da ${from} a ${to}`,
   /** The one word on an added piece too small on screen for its name: what it is, not where. */
   extraWord: {
     waistband: 'Cinturino',
@@ -105,6 +111,7 @@ export const table = {
     collarStand: 'Listino',
     collar: 'Colletto',
     cuff: 'Polsino',
+    casing: 'Coulisse',
   } as Record<ExtraKind, string>,
   /** The switch of a free edge that is opened: gathered back to its length before (a puff sleeve with an elastic) or left flared. */
   gatherSwitch: 'Arriccia',

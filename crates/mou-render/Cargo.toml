@@ -27,3 +27,13 @@ name = "snapshot"
 
 [lints]
 workspace = true
+
+# Counted by dhat over the whole process, so without the threads of the harness
+# (`tests/alloc/alone.rs`).
+[[test]]
+name = "cloth_no_alloc"
+harness = false
+
+[[test]]
+name = "mirror_no_alloc"
+harness = false

@@ -106,7 +106,7 @@ export function shorterHem(pieces: readonly PatternPieceView[], drag: DragInfo |
 
 /**
  * "12 mm" while the margin is dragged, "orlo +40 mm" for the hem ("orlo +650 mm · non entra ancora"
- * while a hem that does not fit is dragged up), "aperto ×1,6 · +140 mm" for the opening (nothing
+ * while a hem that does not fit is dragged up), "si apre di 14 cm (×1,6)" for the opening (nothing
  * at ×1; "×4,2 · non entra" while it is refused); `''` if the edge is not on the table.
  */
 export function dragText(pieces: readonly PatternPieceView[], drag: Pick<DragInfo, 'kind' | 'piece' | 'curve' | 'fromMm'>): string {

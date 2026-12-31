@@ -15,6 +15,8 @@
 //! concurrently. The harness's thread allocates when it prints that a test has been running
 //! for over 60 seconds: on a loaded machine that landed in a measured window.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[path = "common/lines.rs"]
 mod lines;
 
@@ -28,9 +30,6 @@ use mou_core::{
     ViewPreset,
 };
 use mou_mesh::cut::{CutCurve, CutMesh, CutWorkspace, Overlay};
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 /// Blocks allocated per `submit_json` + `process` + `write_update_json` of a merged edit.
 ///
@@ -547,7 +546,7 @@ fn frame(engine: &mut Engine) -> bool {
 }
 
 fn main() {
-    steady_state_does_not_allocate();
+    alone::run(steady_state_does_not_allocate);
 }
 
 fn steady_state_does_not_allocate() {

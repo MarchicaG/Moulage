@@ -5,6 +5,8 @@
 //! counts every block allocated by the process, so nothing else may run
 //! concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod fly_common;
 
 use fly_common::trousers;
@@ -13,10 +15,10 @@ use mou_pattern::fly::{
 };
 use mou_pattern::outline::PatternPiece;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(nothing_is_allocated_once_the_buffers_have_grown);
+}
 
-#[test]
 fn nothing_is_allocated_once_the_buffers_have_grown() {
     let fronts = trousers();
     let _profiler = dhat::Profiler::builder().testing().build();

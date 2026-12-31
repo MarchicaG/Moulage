@@ -41,7 +41,7 @@ use mou_pattern::outline::CentreKind;
 use mou_sim::color::{ColorOrder, MAX_COLORS, ROUNDS_NONE};
 use mou_sim::cpu::{
     CLOTH_THICKNESS_MM, COMPRESSION_SOFT, Collider, Fabric, Link, NoCollider, SKIN_PASSES,
-    Settings, State, StrainScheme, Tuning, Uniforms, substep_tuned, weld_speeds,
+    Settings, State, StrainScheme, Tuning, Uniforms, mirror, substep_tuned, weld_speeds,
 };
 use mou_sim::gpu::solver::{Passes, Plan, RANGES_BYTES, Solver, SolverError, UNIFORM_USAGES};
 use mou_sim::mesh::SimMesh;
@@ -528,6 +528,61 @@ fn one_speed_for_what_is_sewn_follows_the_cpu() {
         );
         assert!(gap <= POSITION_TOL_MM * u.inv_dt, "ramp {ramp}: {gap} mm/s");
     }
+}
+
+/// The end of a step of a garment whose vertices have twins ([`mou_sim::cpu::mirror`]): the places
+/// and the speeds of the reference, every vertex the image of its twin to the bit, and nothing
+/// written past the garment. Any pairing does for the pass: here the first vertex with the last.
+#[test]
+fn the_two_halves_as_one_follow_the_cpu() {
+    let Some((gpu, solver)) = gpu() else {
+        return;
+    };
+    let mut garment = skirt(1200.0 / TAU, 0.0);
+    let n = garment.vertex_count();
+    assert!(!garment.mirrored());
+    for (v, rest) in garment.rest.iter_mut().enumerate() {
+        rest.twin = u32::try_from(n - v).expect("few vertices");
+    }
+    assert!(garment.mirrored());
+    let passes = Passes {
+        substeps: SUBSTEPS,
+        link_passes: 1,
+    };
+    let u = Uniforms::new(&Fabric::TELA, &settings(1.0));
+    let set = SolverSet::of(gpu, &garment, 3);
+    assert!(set.plan.mirrors());
+    set.set_uniforms(gpu, &u);
+    let bindings = set.bind(gpu, solver);
+    set.step(gpu, solver, &bindings, passes, None);
+    let (pos, vel) = (set.read(gpu, &set.positions), set.read(gpu, &set.vel));
+
+    let mut cpu = cpu_run(&garment, &u, 1, &NoCollider);
+    let before = cpu.pos.clone();
+    mirror(&mut cpu, &garment.rest);
+    let moved = before
+        .iter()
+        .zip(&cpu.pos)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f32::max);
+    assert!(moved > 100.0, "the pass did nothing: {moved} mm");
+    let gap = [
+        widest(&pos[..n], cpu.pos.iter().map(Vec4::to_array)),
+        widest(&vel[..n], cpu.vel.iter().map(Vec4::to_array)),
+    ];
+    assert!(gap[0] <= POSITION_TOL_MM, "{} mm", gap[0]);
+    assert!(gap[1] <= POSITION_TOL_MM * u.inv_dt, "{} mm/s", gap[1]);
+    for (v, w) in (0..n).zip((0..n).rev()) {
+        let image = |of: &[[f32; 4]]| [-of[w][0], of[w][1], of[w][2]];
+        assert_eq!(pos[v][..3], image(&pos), "vertex {v}");
+        assert_eq!(vel[v][..3], image(&vel), "vertex {v}");
+    }
+    assert!(pos[n..].iter().all(|p| *p == UNWRITTEN));
+
+    // A hand holds one half: a plan told so asks for no such pass.
+    let mut free = set.plan;
+    free.fall_free();
+    assert!(!free.mirrors());
 }
 
 /// What a substep dispatches: the links once per colour and per pass, the skin once.

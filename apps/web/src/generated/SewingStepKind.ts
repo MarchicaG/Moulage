@@ -3,4 +3,4 @@
 /**
  * What a step of the sewing is. A key (D8).
  */
-export type SewingStepKind = "dart" | "seam" | "gathered" | "close" | "zip" | "fly" | "band" | "facing" | "pocket" | "flounce" | "collar" | "cuff" | "slit" | "lap" | "overlap" | "hem" | "buttons" | "openEdges" | "bias" | "waistStrip";
+export type SewingStepKind = "dart" | "seam" | "gathered" | "close" | "zip" | "fly" | "band" | "facing" | "pocket" | "flounce" | "collar" | "cuff" | "elastic" | "slit" | "lap" | "overlap" | "hem" | "buttons" | "openEdges" | "bias" | "waistStrip";

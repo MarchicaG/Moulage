@@ -214,6 +214,11 @@ pub enum DerivedPiece {
         parts: u32,
         pair: bool,
     },
+    /// Part `part`, from 0, of the `parts` of the casing of an elastic.
+    Casing {
+        part: u32,
+        parts: u32,
+    },
 }
 
 impl DerivedPiece {
@@ -224,6 +229,7 @@ impl DerivedPiece {
         out.push_str(self.kind(lang));
         match self {
             Self::Band { part, parts }
+            | Self::Casing { part, parts }
             | Self::Flounce { part, parts, .. }
             | Self::Cuff { part, parts, .. }
                 if parts > 1 =>
@@ -243,6 +249,7 @@ impl DerivedPiece {
                 of(out);
             }
             Self::Band { .. }
+            | Self::Casing { .. }
             | Self::Flounce { .. }
             | Self::PocketBag
             | Self::LeftPocketBag
@@ -278,6 +285,7 @@ impl DerivedPiece {
                 Self::CollarStand => "Collar stand",
                 Self::Collar => "Collar",
                 Self::Cuff { .. } => "Cuff",
+                Self::Casing { .. } => "Casing",
             },
             Lang::It => match self {
                 Self::Flounce { .. } => "Volant",
@@ -299,6 +307,7 @@ impl DerivedPiece {
                 Self::CollarStand => "Listino",
                 Self::Collar => "Colletto",
                 Self::Cuff { .. } => "Polsino",
+                Self::Casing { .. } => "Coulisse",
             },
         }
     }
@@ -322,7 +331,7 @@ impl DerivedPiece {
                 | Self::LeftPocketBag
                 | Self::RightPocketBag
                 | Self::Flounce { pair: true, .. } => ", cut 2",
-                Self::FlyShield | Self::Flounce { .. } => ", cut 1",
+                Self::FlyShield | Self::Flounce { .. } | Self::Casing { .. } => ", cut 1",
             },
             Lang::It => match self {
                 Self::CollarStand | Self::Collar => ", tagliare 2 sulla piega + 1 in tela adesiva",
@@ -338,7 +347,7 @@ impl DerivedPiece {
                 | Self::LeftPocketBag
                 | Self::RightPocketBag
                 | Self::Flounce { pair: true, .. } => ", tagliare 2",
-                Self::FlyShield | Self::Flounce { .. } => ", tagliare 1",
+                Self::FlyShield | Self::Flounce { .. } | Self::Casing { .. } => ", tagliare 1",
             },
         }
     }
@@ -421,6 +430,16 @@ mod tests {
                 DerivedPiece::Band { part: 1, parts: 2 },
                 "Waistband 2 of 2, cut 1 + 1 in fusible interfacing",
                 "Cinturino 2 di 2, tagliare 1 + 1 in tela adesiva",
+            ),
+            (
+                DerivedPiece::Casing { part: 0, parts: 1 },
+                "Casing, cut 1",
+                "Coulisse, tagliare 1",
+            ),
+            (
+                DerivedPiece::Casing { part: 1, parts: 2 },
+                "Casing 2 of 2, cut 1",
+                "Coulisse 2 di 2, tagliare 1",
             ),
             (
                 facing(FacingAt::Neckline, true, false),

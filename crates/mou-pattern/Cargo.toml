@@ -29,3 +29,57 @@ harness = false
 
 [lints]
 workspace = true
+
+# Counted by dhat over the whole process, so without the threads of the harness
+# (`tests/alloc/alone.rs`).
+[[test]]
+name = "band_no_alloc"
+harness = false
+
+[[test]]
+name = "collar_no_alloc"
+harness = false
+
+[[test]]
+name = "darts_proposal_no_alloc"
+harness = false
+
+[[test]]
+name = "darts_slit_no_alloc"
+harness = false
+
+[[test]]
+name = "fabric_no_alloc"
+harness = false
+
+[[test]]
+name = "facing_no_alloc"
+harness = false
+
+[[test]]
+name = "fanned_no_alloc"
+harness = false
+
+[[test]]
+name = "flounce_no_alloc"
+harness = false
+
+[[test]]
+name = "lap_no_alloc"
+harness = false
+
+[[test]]
+name = "pattern_fly_no_alloc"
+harness = false
+
+[[test]]
+name = "pocket_no_alloc"
+harness = false
+
+[[test]]
+name = "rings_no_alloc"
+harness = false
+
+[[test]]
+name = "spread_fan_no_alloc"
+harness = false

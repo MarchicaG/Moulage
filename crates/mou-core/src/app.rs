@@ -1028,7 +1028,11 @@ impl App {
             let last = motion.limit(self.max_fall_s);
             for k in 0..steps {
                 motion.frame = motion.frame.saturating_add(1);
-                let settings = drape_settings(motion.frame, passes.substeps);
+                let settings = drape_settings(
+                    motion.frame,
+                    passes.substeps,
+                    motion.pushed == Pushed::Folds,
+                );
                 let block = Uniforms::new(&fabric, &settings);
                 let timer = self.timers.compute_pass(solver::LABEL);
                 state.encode_step(&self.gpu.queue, encoder, k, &block, passes, timer);
@@ -2478,6 +2482,17 @@ enum Judged {
     Clear,
 }
 
+/// What a thread of the garment on the GPU does pushed shorter (`mou_sim::cpu::Settings::buckle`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Pushed {
+    /// It pushes back with the load that buckles the cloth: the cloth folds.
+    #[default]
+    Folds,
+    /// The soft thread of D79 alone: a garment with a flounce, which the deeper folds of the
+    /// garment beside it would otherwise leave through the cloth.
+    GivesWay,
+}
+
 /// The fall of the garment of one revision (see the module docs).
 #[derive(Debug, Default)]
 struct Motion {
@@ -2503,6 +2518,8 @@ struct Motion {
     given_up_at: Option<u32>,
     /// What is known of the flounce at rest ([`App::judge_flounce`]).
     judged: Judged,
+    /// What a thread of this garment does pushed shorter.
+    pushed: Pushed,
     /// The step at which the hand last took the garment, since its pose.
     pulled_at: Option<u32>,
     /// The wakes of the drape scene this garment has seen (M4-T23).
@@ -2522,6 +2539,11 @@ impl Motion {
             recorded: self.recorded,
             woken: wakes,
             judged: if flounce { Judged::No } else { Judged::Clear },
+            pushed: if flounce {
+                Pushed::GivesWay
+            } else {
+                Pushed::Folds
+            },
             ..Self::default()
         };
     }
@@ -2621,8 +2643,9 @@ const fn solver_fabric(preset: FabricPreset) -> Fabric {
 
 /// The settings of step `frame` of a fall (from 1) in `substeps` substeps: those of the
 /// product (D79, D86), the metric growing and the seams closing together over
-/// [`DRAPE_GROW_S`], as in the oracle.
-fn drape_settings(frame: u32, substeps: u32) -> Settings {
+/// [`DRAPE_GROW_S`], as in the oracle. `buckle`: whether a thread pushed shorter is asked for
+/// the load that buckles the cloth; not for a garment with a flounce.
+fn drape_settings(frame: u32, substeps: u32, buckle: bool) -> Settings {
     #[allow(clippy::cast_precision_loss)] // steps since the pose, far below 2^24
     let grown = (frame as f32 * STEP_SECONDS / DRAPE_GROW_S).min(1.0);
     Settings {
@@ -2630,6 +2653,7 @@ fn drape_settings(frame: u32, substeps: u32) -> Settings {
         growth: grown,
         ramp: grown,
         compression: COMPRESSION_SOFT,
+        buckle,
         ..Settings::default()
     }
 }

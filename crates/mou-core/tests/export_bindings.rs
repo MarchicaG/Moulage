@@ -10,8 +10,9 @@ use std::path::PathBuf;
 use mou_core::sketch::{DeclineReason, SketchProblem};
 use mou_core::{
     BAND_STEP_MM, CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, CUFF_HEIGHT_MIN_MM, Command, CurveId,
-    FACING_DEFAULT_MM, FLOUNCE_DEPTH_MAX_MM, FLOUNCE_DEPTH_MIN_MM, FLOUNCE_DEPTH_STEP_MM,
-    FLOUNCE_FULLNESS_MAX, FLOUNCE_FULLNESS_MIN, FlounceSpec, InitFailure, UiUpdate,
+    ELASTIC_WAIST_MM, FACING_DEFAULT_MM, FLOUNCE_DEPTH_MAX_MM, FLOUNCE_DEPTH_MIN_MM,
+    FLOUNCE_DEPTH_STEP_MM, FLOUNCE_FULLNESS_MAX, FLOUNCE_FULLNESS_MIN, FlounceSpec, InitFailure,
+    UiUpdate,
 };
 use mou_pattern::band::{BAND_HEIGHT_MAX_MM, BAND_HEIGHT_MIN_MM};
 use ts_rs::{Config, TS};
@@ -54,7 +55,7 @@ fn export_bindings() {
     for name in &names {
         writeln!(index, "export type {{ {name} }} from \"./{name}\";").unwrap();
     }
-    index.push_str("export { BAND_HEIGHT_MAX_MM, BAND_HEIGHT_MIN_MM, BAND_STEP_MM, CENTRE_BACK, CENTRE_FRONT, CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, CUFF_HEIGHT_MIN_MM, FACING_DEFAULT_MM, FLOUNCE_DEPTH_MAX_MM, FLOUNCE_DEPTH_MIN_MM, FLOUNCE_DEPTH_STEP_MM, FLOUNCE_FIRST_DEPTH_MM, FLOUNCE_FIRST_FULLNESS, FLOUNCE_FULLNESS_MAX, FLOUNCE_FULLNESS_MIN } from \"./constants\";\n");
+    index.push_str("export { BAND_HEIGHT_MAX_MM, BAND_HEIGHT_MIN_MM, BAND_STEP_MM, CENTRE_BACK, CENTRE_FRONT, CUFF_DEFAULT_MM, CUFF_HEIGHT_MAX_MM, CUFF_HEIGHT_MIN_MM, ELASTIC_WAIST_MM, FACING_DEFAULT_MM, FLOUNCE_DEPTH_MAX_MM, FLOUNCE_DEPTH_MIN_MM, FLOUNCE_DEPTH_STEP_MM, FLOUNCE_FIRST_DEPTH_MM, FLOUNCE_FIRST_FULLNESS, FLOUNCE_FULLNESS_MAX, FLOUNCE_FULLNESS_MIN } from \"./constants\";\n");
     fs::write(dir.join("index.ts"), index).unwrap();
 
     for name in names
@@ -120,6 +121,7 @@ fn export_bindings() {
     }
     check_centres(&read);
     check_collars(&read);
+    check_elastics(&read);
     check_spreads(&read);
     assert!(!read("FlattenIssueKind").contains("strained"));
     assert!(!read("PatternPieceView").contains("stretchPct"));
@@ -171,6 +173,11 @@ fn write_constants(dir: &std::path::Path) {
             "CUFF_HEIGHT_MAX_MM",
             CUFF_HEIGHT_MAX_MM,
             "Most height of a cuff, folded, mm.",
+        ),
+        (
+            "ELASTIC_WAIST_MM",
+            ELASTIC_WAIST_MM,
+            "Width of the elastic put at a waist with a tap, mm.",
         ),
         (
             "FACING_DEFAULT_MM",
@@ -318,6 +325,33 @@ fn check_centres(read: &dyn Fn(&str) -> String) {
             "PatternPieceView",
             &["tightPct: number", "loosePct: number"][..],
         ),
+    ] {
+        let text = read(name);
+        for part in parts {
+            assert!(text.contains(part), "{part} not in {name}.ts: {text}");
+        }
+    }
+}
+
+/// The elastic (M11), as the UI reads and sends it.
+fn check_elastics(read: &impl Fn(&str) -> String) {
+    for (name, parts) in [
+        (
+            "Command",
+            &["\"type\": \"setElastic\", curve: CurveId, mm: number | null, gesture: GestureId"][..],
+        ),
+        (
+            "PatternView",
+            &[
+                "elastics?: Array<ElasticView>",
+                "elasticEdges?: Array<BandEdgeView>",
+            ][..],
+        ),
+        ("InteractionView", &["elastic?: ElasticChip"][..]),
+        ("TapLosses", &["elastic?: Lost"][..]),
+        ("ElasticChip", &["problem: ElasticProblem | null"][..]),
+        ("ExtraKind", &["\"casing\""][..]),
+        ("EditLabel", &["\"setElastic\""][..]),
     ] {
         let text = read(name);
         for part in parts {

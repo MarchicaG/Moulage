@@ -36,7 +36,7 @@ use mou_render::{ClothStyle, PhysicalSize};
 use mou_sim::cpu::BAND_JUMP;
 use mou_sim::sew::LoopClass;
 use shot::{BODY_GREY, Eye, HEIGHT, WIDTH, greyed, shot};
-use worn_rest::crossed;
+use worn_rest::{CRUSHED, crossed, crushed_cloth, widest_seam};
 
 macro_rules! golden {
     ($($name:literal),* $(,)?) => {
@@ -44,8 +44,9 @@ macro_rules! golden {
     };
 }
 
-const GARMENTS: [(&str, &str); 18] = golden![
+const GARMENTS: [(&str, &str); 21] = golden![
     "gonna",
+    "gonna-elastico",
     "gonna-guidata",
     "gonna-piega",
     "gonna-ruota",
@@ -55,12 +56,14 @@ const GARMENTS: [(&str, &str); 18] = golden![
     "corpetto-manica",
     "corpetto-manica-lunga",
     "camicetta",
+    "camicia",
     "abito",
     "abito-chemisier",
     "abito-lungo",
     "abito-monospalla",
     "abito-volant",
     "pantaloni",
+    "pantaloni-elastico",
     "pantaloni-patta",
     "tuta",
 ];
@@ -237,15 +240,7 @@ fn the_garments_are_photographed_at_rest() {
 
 fn numbers(app: &App, pos: &[Vec3], still: bool, what: &str) {
     let scene = app.engine().scene();
-    let garment = scene.drape.garment().expect("worn");
-    let pairs = scene.drape.sewing().pairs;
-    let seam = garment
-        .links
-        .iter()
-        .zip(&garment.link_source)
-        .filter(|(_, source)| **source < pairs)
-        .map(|(link, _)| pos[link.a as usize].distance(pos[link.b as usize]))
-        .fold(0.0, f32::max);
+    let (seam, seam_at) = widest_seam(app, pos);
     let body = &scene.body;
     let skin = Skin {
         topo: body.topology(),
@@ -260,7 +255,7 @@ fn numbers(app: &App, pos: &[Vec3], still: bool, what: &str) {
     let (run, rest) = app.cloth_steps();
     let (mean, where_worst, worst) = lopsided(pos);
     println!(
-        "{what}: {} {} steps, {} cross, seam {seam:.2}, skin {nearest:.2}, mirror {mean:.1} mean \
+        "{what}: {} {} steps, {} cross, seam {seam:.2} at {seam_at:.0}, skin {nearest:.2}, mirror {mean:.1} mean \
          {worst:.1} worst at {where_worst:.0}",
         if still && !app.cloth_given_up() {
             "still"
@@ -270,6 +265,14 @@ fn numbers(app: &App, pos: &[Vec3], still: bool, what: &str) {
         rest.unwrap_or(run),
         crossed(app, pos),
     );
+    let crush = crushed_cloth(app, pos);
+    if crush.cm2 > 0.0 {
+        println!(
+            "  crushed under {CRUSHED}: {:.0} cm2 of {:.0}, width kept {:.2} mean {:.2} least, \
+             from y {:.0} to {:.0}",
+            crush.cm2, crush.of_cm2, crush.kept, crush.least, crush.low, crush.high,
+        );
+    }
     rims(app, pos);
 }
 

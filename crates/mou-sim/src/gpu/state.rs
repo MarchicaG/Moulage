@@ -980,7 +980,19 @@ impl ClothState {
         hit: &PickHit,
         point: Vec3,
     ) -> bool {
-        self.hand.hold(queue, garment, hit, point)
+        let taken = self.hand.hold(queue, garment, hit, point);
+        if taken && let Some(plan) = &mut self.plan {
+            // What the hand does to one half of the garment is not undone on the other.
+            plan.fall_free();
+        }
+        taken
+    }
+
+    /// Whether the two halves of the garment are kept the mirror image of each other
+    /// ([`crate::mirror`]): the garment of the last sync asks for it and no hand has taken
+    /// the cloth since.
+    pub fn mirrors(&self) -> bool {
+        self.plan.is_some_and(|plan| plan.mirrors())
     }
 
     /// Moves the cloth held towards `wanted`, as far as the steps of this frame, `dt`
@@ -1142,5 +1154,6 @@ fn solver_buffers<'a>(
         uniforms,
         ranges,
         field,
+        rest: buffer(Slot::Rest),
     })
 }

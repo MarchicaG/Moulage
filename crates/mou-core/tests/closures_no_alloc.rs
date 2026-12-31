@@ -6,13 +6,13 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
+
 use mou_core::{
     Closure, ClosureFrom, ClosureKind, Command, CurveId, Edit, Engine, GestureId, Mode,
     PatternTarget, PointerPhase,
 };
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const FRAMES: u32 = 120;
 
@@ -80,7 +80,10 @@ fn slide(
     engine.write_update_json().is_some()
 }
 
-#[test]
+fn main() {
+    alone::run(a_zip_dragged_along_its_seam_allocates_nothing);
+}
+
 fn a_zip_dragged_along_its_seam_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     for (name, curve) in [

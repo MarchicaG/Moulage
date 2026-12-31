@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use mou_core::{
-    Command, CurveId, Engine, FlattenIssueKind, GestureId, LapProblem, Mode, Paper,
-    PatternEdgeKind, PieceId,
+    CentreKind, Command, CurveId, EdgeKey, Edit, Engine, FlattenIssueKind, GestureId, LapProblem,
+    Mode, Paper, PatternEdgeKind, PieceId,
 };
 
 const FRONT: CurveId = CurveId::CENTRE_FRONT;
@@ -38,6 +38,24 @@ fn buttons(engine: &mut Engine, mm: Option<u8>) {
         mm,
         gesture: GestureId(2),
     });
+    settle(engine);
+}
+
+/// The buttons of a file of before: a tap that shuts the wearer out is taken back now, and those of the
+/// jumpsuit stop above the crotch (`buttons_one_way_in`).
+fn buttoned_file(engine: &mut Engine) {
+    let along = kinds(engine);
+    for (piece, _) in along {
+        let edge = EdgeKey {
+            piece,
+            curve: FRONT,
+        };
+        let kind = Some(CentreKind::Buttons { mm: 15 });
+        engine.submit(Command::Edit {
+            edit: Edit::SetEdgeCentre { edge, kind },
+            gesture: None,
+        });
+    }
     settle(engine);
 }
 
@@ -85,7 +103,7 @@ fn stays_sewn(name: &str, size: u32, legs: &[PieceId]) {
         settle(&mut engine);
     }
     let (shape, was) = (outlines(&engine), kinds(&engine));
-    buttons(&mut engine, Some(15));
+    buttoned_file(&mut engine);
 
     let view = engine.scene().pattern.view().clone();
     for p in &view.pieces {

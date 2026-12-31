@@ -65,6 +65,9 @@ to 11 colours at 38, 44 and 54.
 
 ## The flounce of `gonna-volant`: half cured
 
+The other half is in `volant-onde-note.md`: the two halves of the garment are now kept the image of
+each other as it falls, and all 45 rest within 0.1 mm of their mirror image.
+
 Its three rings start as mirror images within a thousandth of a mm, and ended up to 185 mm apart. How
 far the worst vertex is from the image of its twin at rest, mm, before and after (30 December):
 
@@ -124,7 +127,8 @@ Not tried: a joint of the rings on the centre front, which changes the pattern.
 - **The sharp fold** is one column of the mesh wide (15 mm), 47 and 62 mm from the centre back, the same on both
   sides; another like it is 19 mm from the side seam (168°). The hinges on both edges of a seam leave
   it as it was (172° and 173°). Closed before this: a bending law in θ/sin θ, a finer mesh, 120 substeps,
-  a hem six times as stiff, a zip 170 times.
+  a hem six times as stiff, a zip 170 times. Cured since (`seta-pieghe-note.md`): the torque of the
+  quadratic bending falls past a right angle, and a fold that passes it snaps shut.
 
 ## Two GPU tests the halves of the fold broke
 

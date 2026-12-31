@@ -52,6 +52,7 @@ struct Model {
     /// curve -> fall bits, height bits
     collars: BTreeMap<u32, u64>,
     cuffs: BTreeMap<u32, u64>,
+    elastics: BTreeMap<u32, u64>,
     /// (curve, depth bits, fullness bits)
     flounce: Option<(u32, u64, u64)>,
 }
@@ -63,6 +64,7 @@ enum Finish {
     Facing,
     Collar,
     Cuff,
+    Elastic,
 }
 
 fn is_centre(curve: u32) -> bool {
@@ -141,6 +143,9 @@ impl Model {
                 .collect(),
             collars: (doc.edges.bands().collars())
                 .map(|(c, mm)| (c.0, mm.to_bits()))
+                .collect(),
+            elastics: (doc.edges.bands().elastics())
+                .map(|(curve, mm)| (curve.0, mm.to_bits()))
                 .collect(),
             cuffs: (doc.edges.bands().cuffs())
                 .map(|(c, mm)| (c.0, mm.to_bits()))
@@ -234,6 +239,7 @@ impl Model {
             Finish::Facing => 30.0..=80.0,
             Finish::Collar => 40.0..=60.0,
             Finish::Cuff => 30.0..=100.0,
+            Finish::Elastic => 10.0..=50.0,
         };
         if let Some(mm) = mm {
             if mm.is_nan() || mm.is_infinite() {
@@ -252,6 +258,7 @@ impl Model {
             Finish::Facing => &mut self.facings,
             Finish::Collar => &mut self.collars,
             Finish::Cuff => &mut self.cuffs,
+            Finish::Elastic => &mut self.elastics,
         };
         let new = mm.map(f64::to_bits);
         let old = match new {
@@ -365,6 +372,7 @@ impl Model {
             Edit::SetFacing { curve, mm } => self.set_band(curve.0, mm, Finish::Facing),
             Edit::SetCollar { curve, mm } => self.set_band(curve.0, mm, Finish::Collar),
             Edit::SetCuff { curve, mm } => self.set_band(curve.0, mm, Finish::Cuff),
+            Edit::SetElastic { curve, mm } => self.set_band(curve.0, mm, Finish::Elastic),
             Edit::SetFlounce { curve, flounce } => self.set_flounce(curve.0, flounce),
             // The settings stay: orphans (D39).
             Edit::RemovePiece { id } => known(self.pieces.remove(&id.0)),
@@ -555,6 +563,14 @@ fn edge_key(piece: u32, curve: u32) -> EdgeKey {
     }
 }
 
+fn elastic() -> impl Strategy<Value = Edit> {
+    let mm = proptest::option::weighted(0.8, near(10.0, 50.0));
+    (line(CURVES), mm).prop_map(|(curve, mm)| Edit::SetElastic {
+        curve: CurveId(curve),
+        mm,
+    })
+}
+
 fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         4 => (id(PIECES), line(CURVES), proptest::option::weighted(0.8, millimetres())).prop_map(
@@ -650,6 +666,7 @@ fn edit() -> impl Strategy<Value = Edit> {
                 mm,
             }
         ),
+        3 => elastic(),
     ]
 }
 
@@ -788,6 +805,10 @@ fn orphans_are_found_by_the_undo() {
             curve: CurveId(2),
             mm: Some(63.0),
         },
+        Edit::SetElastic {
+            curve: CurveId(2),
+            mm: Some(27.0),
+        },
         Edit::SetFlounce {
             curve: CurveId(2),
             flounce: Some(FLOUNCE),
@@ -819,6 +840,7 @@ fn orphans_are_found_by_the_undo() {
     assert_eq!(doc.edges.bands().facing(CurveId(2)), Some(61.0));
     assert_eq!(doc.edges.bands().collar(CurveId(2)), Some(47.0));
     assert_eq!(doc.edges.bands().cuff(CurveId(2)), Some(63.0));
+    assert_eq!(doc.edges.bands().elastic(CurveId(2)), Some(27.0));
     assert_eq!(doc.edges.flounces().get(CurveId(2)), Some(FLOUNCE));
     assert_eq!(doc.edges.allowance(edge), 20.0);
     assert_eq!(doc.edges.spread(edge), 2.5);

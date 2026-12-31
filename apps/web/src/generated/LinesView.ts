@@ -8,4 +8,10 @@ export type LinesView = { curves: Array<CurveView>,
 /**
  * The switch "Specchio" (D48): [`Document::symmetry`](crate::Document::symmetry).
  */
-symmetry: boolean, };
+symmetry: boolean, 
+/**
+ * The mirror is off and cannot be turned on: something of the garment is on the right half of the
+ * body, and `setSymmetry` would be refused as `rightSide`. Absent otherwise; as it was before the
+ * gesture while one is open.
+ */
+rightHalf?: boolean, };

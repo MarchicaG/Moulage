@@ -4,6 +4,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod cpu_common;
 
 use cpu_common::{Diagonals, Sheet, buffers};
@@ -11,10 +13,10 @@ use mou_sim::cpu::{
     Band, Cloth, Fabric, Link, Settings, SphereCollider, State, StrainScheme, step,
 };
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+fn main() {
+    alone::run(a_step_allocates_nothing);
+}
 
-#[test]
 fn a_step_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let sheet = Sheet::new(8, 8, 10.0, Diagonals::Alternate);

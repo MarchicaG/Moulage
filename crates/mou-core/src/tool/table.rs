@@ -723,6 +723,8 @@ mod tests {
             cuffable: Vec::new(),
             cuffs: Vec::new(),
             cuff_edges: Vec::new(),
+            elastics: Vec::new(),
+            elastic_edges: Vec::new(),
             pockets: Vec::new(),
             pocket_edges: Vec::new(),
             pocket_marks: Vec::new(),

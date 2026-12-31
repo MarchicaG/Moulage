@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PieceView, PrintMissing, PrintWarning, SewingStepView } from '../generated';
+import type { PatternView, PieceView, PrintMissing, PrintWarning, SewingStepView } from '../generated';
 import { fabricLine, fabricMetres, missingText, readyState, sewingList, sizeMark, sizeSentence, sizesSummary, sizesWorthShowing } from './readyLogic';
 import { strings } from '../strings';
 
@@ -145,6 +145,17 @@ describe('ordine di cucitura', () => {
       'Sovrapponi i due lati con i bottoni, centro su centro, sopra il destro di chi indossa il capo, e imbastiscili insieme dentro il margine: la cucitura che segue li prende come un pezzo solo',
       'Cuci la striscia del cinturino',
     ]);
+  });
+
+  it('dice i passi degli elastici: la coulisse in vita, l’orlo in fondo a maniche e gambe', () => {
+    const at = (at: 'waist' | 'sleeve' | 'leg') => ({ at }) as NonNullable<PatternView['elastics']>[number];
+    const steps: SewingStepView[] = [
+      { kind: 'elastic', label: 7, count: 1, elastic: 0 },
+      { kind: 'elastic', label: 0, count: 0, elastic: 1 },
+      { kind: 'elastic', label: 0, count: 0, elastic: 2 },
+    ];
+    const said = sewingList(steps, undefined, undefined, undefined, undefined, undefined, undefined, [at('waist'), at('sleeve'), at('leg')]);
+    expect(said).toEqual(['Prepara la coulisse e cucila sul bordo: H con H. Poi infilaci l’elastico', 'Fai l’orlo in fondo alla manica, con l’elastico dentro', 'Fai l’orlo in fondo alla gamba, con l’elastico dentro']);
   });
 
   it('dice l’apertura per infilare il capo, letta dal core (D116, N1 e N4 di M5-2)', () => {

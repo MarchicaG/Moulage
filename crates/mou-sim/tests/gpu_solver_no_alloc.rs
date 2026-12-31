@@ -22,6 +22,8 @@
     clippy::float_cmp
 )]
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 mod cpu_common;
 mod gpu_common;
 #[allow(dead_code)]
@@ -43,9 +45,6 @@ use mou_sim::pack::{
 };
 use mou_sim::touch::TOUCH_REFRESH_GPU;
 use touching::TouchSet;
-
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -174,7 +173,10 @@ fn recorded(
     (encode, uniforms)
 }
 
-#[test]
+fn main() {
+    alone::run(recording_a_step_allocates_only_what_wgpu_takes_for_its_commands);
+}
+
 fn recording_a_step_allocates_only_what_wgpu_takes_for_its_commands() {
     let _profiler = dhat::Profiler::builder().testing().build();
     let Some(gpu) = gpu_or_skip() else {

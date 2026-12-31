@@ -5,6 +5,8 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 #[allow(dead_code)]
 mod loops_common;
 #[allow(dead_code)]
@@ -19,14 +21,14 @@ use mou_sim::color::{ColorOrder, ROUNDS_NONE};
 use mou_sim::pack::{Garment, Metric, PackInput, PackPiece, PackWorkspace, Positions, pack_taped};
 use mou_sim::sew::{LoopClass, Loops, loops};
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
-
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
 }
 
-#[test]
+fn main() {
+    alone::run(loops_and_tapes_made_again_allocate_nothing);
+}
+
 fn loops_and_tapes_made_again_allocate_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

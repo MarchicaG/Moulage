@@ -5,10 +5,10 @@
 //! A test binary of its own with a single test: dhat's global allocator counts every block
 //! allocated by the process, so nothing else may run concurrently.
 
-use mou_core::{Command, Engine, Lang, Mode};
+#[path = "../../../tests/alloc/alone.rs"]
+mod alone;
 
-#[global_allocator]
-static ALLOC: dhat::Alloc = dhat::Alloc;
+use mou_core::{Command, Engine, Lang, Mode};
 
 fn blocks() -> u64 {
     dhat::HeapStats::get().total_blocks
@@ -19,7 +19,10 @@ fn frame(engine: &mut Engine) {
     let _ = engine.write_update_json();
 }
 
-#[test]
+fn main() {
+    alone::run(a_switch_of_language_does_not_allocate);
+}
+
 fn a_switch_of_language_does_not_allocate() {
     let _profiler = dhat::Profiler::builder().testing().build();
 

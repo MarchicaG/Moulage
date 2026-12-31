@@ -3,6 +3,7 @@ import { FACING_DEFAULT_MM } from '../generated';
 import { fmt } from '../i18n';
 import { strings } from '../strings';
 import { bandState } from './bandLogic';
+import { elasticOff, elasticOn } from './elasticLogic';
 
 /**
  * The facing of a border as the UI says it (M8). The core decides which lines can have one (`faceable`), whether
@@ -21,7 +22,7 @@ export interface FacingState {
   tone: 'info' | 'warn';
 }
 
-type Table = Pick<PatternView, 'pieces' | 'bands' | 'bandEdges' | 'waist' | 'entry' | 'faceable' | 'facings' | 'facingEdges'>;
+type Table = Pick<PatternView, 'pieces' | 'bands' | 'bandEdges' | 'waist' | 'entry' | 'faceable' | 'facings' | 'facingEdges'> & Partial<Pick<PatternView, 'elastics' | 'elasticEdges'>>;
 
 const cm = (mm: number): string => fmt.num(Math.round(mm) / 10);
 
@@ -44,7 +45,7 @@ export function facingState(pattern: Table | null, selection: SelectionView | nu
   if (facing !== undefined && facing.problem !== 'band') return { curve: facing.curve, on: true, entry: facing.curve, ...onHelp(facing) };
   if (facing === undefined && !(pattern.faceable?.includes(curve) ?? false)) return null;
   const banded = facing !== undefined || bandState(pattern, selection)?.on === true;
-  const offer = banded ? strings.facing.insteadOfBand : strings.facing.offer;
+  const offer = elasticOn(pattern, curve) !== null ? strings.elastic.instead : banded ? strings.facing.insteadOfBand : strings.facing.offer;
   return { curve: facing?.curve ?? curve, on: false, entry: facing?.curve ?? null, help: `${offer} ${strings.facing.inside}`, tone: 'info' };
 }
 
@@ -62,9 +63,10 @@ export function bandTap(band: { curve: number; on: boolean; heightMm: number }, 
   return [...off, { type: 'setBand', curve: band.curve, mm: band.heightMm }];
 }
 
-/** The edits of one tap: one gesture, so one step of Annulla. */
-export function inOneStep(newGesture: () => GestureId, emit: (cmd: Command) => void, edits: readonly Edit[]): void {
+/** The edits of one tap: one gesture, so one step of Annulla. `elastic`: the line of the one they take the place of. */
+export function inOneStep(newGesture: () => GestureId, emit: (cmd: Command) => void, edits: readonly Edit[], elastic: number | null = null): void {
   const gesture = newGesture();
+  if (elastic !== null) emit(elasticOff(elastic, gesture));
   for (const edit of edits) emit({ type: 'edit', edit, gesture });
   emit({ type: 'endGesture', gesture });
 }

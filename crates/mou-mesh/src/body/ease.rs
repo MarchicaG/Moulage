@@ -857,7 +857,7 @@ impl WaistHold {
         })
     }
 
-    /// The hold for a garment that hangs from the bust, without straps: held
+    /// The hold for a garment that hangs from the bust, without straps or over one shoulder: held
     /// from the lowest point of the bust line up, and full [`HOLD_ROOM_MM`]
     /// under it, which is about at the waist: a rim that is not longer than
     /// the body over the bust does not pass it. `drop` is how far under the

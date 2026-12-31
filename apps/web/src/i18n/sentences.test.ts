@@ -9,7 +9,7 @@ import { fileName, refusalText as fileRefusal } from '../ui/fileLogic';
 import { stepLine } from '../ui/Guide';
 import { SKIRT_RECIPE } from '../ui/guideRecipes';
 import { hemText } from '../ui/linesLogic';
-import { askedText, degText, edgeReadout, gatherText, letterOf, mmText, ratioText, statusLine } from '../ui/patternLogic';
+import { askedText, degText, edgeReadout, gatherText, letterOf, mmText, ratioText, spreadParts, statusLine } from '../ui/patternLogic';
 import { coverText, refusalText, savedText, sheetsText, sizesRefusalText, warningLines } from '../ui/printLogic';
 import { fabricLine, readyState, sewingList, sizesSummary } from '../ui/readyLogic';
 import { catalog, setLanguage } from '.';
@@ -33,8 +33,8 @@ describe('how a garment is put on, in English', () => {
 
   it('says the way in and what does not get through', () => {
     expect(line({})?.text).toBe('You step into it, feet first.');
-    expect(line({ verdict: 'just', haveMm: 970 })?.text).toBe('You step into it, feet first. It goes on with little room to spare: the waist is 97 cm and has to go past 96 cm.');
-    expect(line({ verdict: 'just', haveMm: 930, needMm: 938 })?.text).toBe('You step into it, feet first. It takes a little effort, but the fabric gives: the waist is 93 cm and has to go past 94 cm.');
+    expect(line({ verdict: 'just', haveMm: 970 })?.text).toBe('You step into it, feet first. It goes on with little room to spare: the waist is 97 cm, for the 96 cm that go through it.');
+    expect(line({ verdict: 'just', opened: true, haveMm: 930, needMm: 938 })?.text).toBe('You step into it, feet first. It is snug but it goes on, because the fabric gives: with the opening undone, the waist is 93 cm, for the 94 cm that go through it.');
     const no = line({ verdict: 'no', remedy: zip(190, 0) });
     expect(no?.text).toBe('It does not go past the hips: the waist is 70 cm, and 96 cm are needed.');
     expect(no?.first).toEqual({ head: 'You cannot get into it yet: it does not go past the hips', rest: 'The waist is 70 cm, and 96 cm are needed.' });
@@ -148,6 +148,9 @@ describe('the table, in English', () => {
     expect(askedText({ type: 'ratio', ratio: 4.2 })).toBe('×4.2 · does not fit');
     expect(gatherText({ fromMm: 420, toMm: 280, ease: false })).toBe('gather from 420 to 280 mm');
     expect(gatherText({ fromMm: 281, toMm: 280, ease: true })).toBe('ease in from 281 to 280 mm');
+    // The readout of an edge opened and gathered, as the end of a sleeve into its cuff: what it does, in centimetres.
+    const hem = { kind: 'free', lenMm: 177, spread: 1.4, turnDeg: 13.6, gather: { fromMm: 177, toMm: 127, ease: false }, asked: null, wheelDeg: 0 } as Parameters<typeof spreadParts>[0][number];
+    expect(spreadParts([hem], true).join(' · ')).toBe('opens by 5.1 cm (×1.4) · fans out by 13.6° · gathers from 17.7 to 12.7 cm');
     expect(hemText(500, null)?.short).toContain('50 cm');
   });
 
@@ -155,7 +158,7 @@ describe('the table, in English', () => {
     const client = new FakeClient();
     client.showSampleTable();
     const pattern = client.getState()!.pattern;
-    expect(edgeReadout(pattern, [], { type: 'edge', piece: 0, curve: 1 } as Parameters<typeof edgeReadout>[2])).toMatch(/^(Seams?|Hem|Free edge).* mm · allowance \d+ mm/);
+    expect(edgeReadout(pattern, [], { type: 'edge', piece: 0, curve: 1 } as Parameters<typeof edgeReadout>[2])).toMatch(/^(Seams?|Hem|Free edge).* cm · allowance [\d.]+ cm/);
     const hem = pattern.pieces[0]!.edges.find((e) => e.hem)!;
     expect(dragText(pattern.pieces, { kind: 'hem', piece: 0, curve: hem.curve })).toMatch(/^hem \+\d+ mm$/);
     const piece = { id: 2, issue: null, refused: { type: 'spreadRefused', curve: 1, piece: 1, why: 'turn' }, tightPct: 0, loosePct: 0 } as unknown as PatternPieceView;

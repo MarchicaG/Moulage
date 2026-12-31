@@ -18,3 +18,8 @@ Testo per `docs/DECISIONS.md`.
   distanza, non tutto il guadagno: meno silenzi (`Silence::Unsure`).
 - **Corpetti allungati (D220).** All'apertura un avviso, una volta per browser (`Event::HemsWidened`): il file
   non dice se è stato salvato prima, quindi lo riceve anche chi ha disegnato il corpetto dopo.
+- **Le parole (31 dicembre).** Un abito che si apre dallo scollo fin dove passano i fianchi si infila **dai piedi**
+  (`EntryWork::neck_opens`): prima diceva «dalla testa», che era vero ma non è come lo si mette. Chi passa giusto dice
+  che si infila e che la misura è quella del capo aperto (`EntryView::opened`). Una cerniera rifiutata dice che
+  prenderebbe il posto dell'apertura che c'è: «adesso si apre» sembrava un cambiamento. Le frasi di tutti i capi di
+  riferimento sono in `crates/mou-core/tests/entry_words.rs`; nessun verdetto è cambiato.

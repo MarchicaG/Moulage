@@ -76,8 +76,9 @@ test('two centres on the fold: one button sews both, one Annulla gives both back
   for (const [k, curve] of [CENTRE_FRONT, CENTRE_BACK].entries()) {
     await dispatch(page, { type: 'edit', edit: { type: 'setEdgeCentre', edge: { piece: back.id, curve }, kind: 'fold' }, gesture: 9101 + k });
   }
+  // The first of the two is refused by itself: the second may still be on its way.
+  await expect.poll(kinds, { timeout: 30_000 }).toEqual(['fold', 'fold']);
   await expect.poll(async () => (await refused(page)).map((p) => p.id), { timeout: 30_000 }).toEqual([back.id]);
-  expect(await kinds()).toEqual(['fold', 'fold']);
   await page.getByTestId('sew-centre-ready').click();
   await expect.poll(async () => (await refused(page)).length, { timeout: 30_000 }).toBe(0);
   expect(await kinds()).toEqual(['centreSeam', 'centreSeam']);

@@ -20,7 +20,7 @@ export const closures: typeof it = {
       notAtHem: 'This seam does not go up from a hem, and a slit starts there: choose one that does.',
       band: 'The edge at the bottom has a waistband, so a slit cannot open there: remove the waistband first.',
       buttons: 'There are buttons on this centre, so a zip does not fit: choose another seam.',
-      shutOut: 'With a zip only here, you could not get into the garment, which now opens{p}. Put a zip there first, then this one.',
+      shutOut: 'The garment opens{p}. A zip here would take the place of that opening, and you could not get in. Put a zip there first, then this one.',
       unsewn: 'Its line no longer joins two pieces: put back the piece or the seam that is missing, or turn the zip off.',
     },
     step: 'Sew in the zip',

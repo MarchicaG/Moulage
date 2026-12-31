@@ -89,7 +89,7 @@ fn the_verdict_and_the_opening_are_under_the_title() {
     for (name, said) in [
         (
             "abito",
-            "Si infila dalla testa. Apertura al centro dietro, 55 cm.",
+            "Si infila dai piedi. Apertura al centro dietro, 55 cm.",
         ),
         (
             "pantaloni",
@@ -250,7 +250,7 @@ fn a_real_waistband_takes_the_place_of_the_words() {
 fn nested_every_size_has_its_length() {
     let text = cover(&mut load("abito", 44), &[38, 54]);
     assert!(
-        text.contains("Si infila dalla testa. Apertura al centro dietro, da "),
+        text.contains("Si infila dai piedi. Apertura al centro dietro, da "),
         "{text}"
     );
     let neck = |size| {

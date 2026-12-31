@@ -279,6 +279,7 @@ export function PatternTable({ compact = false, children }: { compact?: boolean;
     }
     return out;
   }, [paths, pieces, view.scale, lying, language]);
+  const nameRects = useMemo(() => [...names.values()].map((n) => n.rect), [names]);
   // While the side seam of a pocket is selected its letter wins over its neighbours, as those of a selected seam.
   const pocket = useCoreSlice('interaction')?.pocket;
   const pocketLetters = useMemo(() => pocketState(pocket, pattern)?.on === true ? pocketLabels(pattern, paths, geometry, view.scale).map((l) => l.letter) : [], [pocket, pattern, paths, geometry, view.scale]);
@@ -421,7 +422,7 @@ export function PatternTable({ compact = false, children }: { compact?: boolean;
               )}
             </g>
           ))}
-          {paths.map((p) => (p.hem === null || p.stale ? null : <HemHandle key={p.id} piece={p} scale={view.scale} label={strings.table.hemHandle} guided={guidedHem} />))}
+          {paths.map((p) => (p.hem === null || p.stale ? null : <HemHandle key={p.id} piece={p} scale={view.scale} label={strings.table.hemHandle} guided={guidedHem} names={nameRects} />))}
           {pages === null &&
             selectedEdge !== null &&
             (() => {

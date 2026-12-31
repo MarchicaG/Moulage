@@ -5,6 +5,7 @@ import { language } from '../i18n';
 import { strings } from '../strings';
 import { BandGesture, bandHeight, bandState, type BandState } from './bandLogic';
 import type { CuffState } from './collarLogic';
+import { elasticOff, elasticOn, elasticWidth, type ElasticState } from './elasticLogic';
 import { bandTap, facingState, inOneStep } from './facingLogic';
 import { clientGestureLocked, useGestureLocked } from './gestureLock';
 import { withLoss } from './lossLogic';
@@ -17,7 +18,7 @@ const RANGE = {
   cuff: { min: CUFF_HEIGHT_MIN_MM, max: CUFF_HEIGHT_MAX_MM },
 } as const;
 
-/** The switch "Cinturino" or "Polsino", its height with the slider that drags it, and one sentence: the view, without the core. */
+/** The switch "Cinturino", "Polsino" or "Elastico", its height with the slider that drags it, and one sentence: the view, without the core. */
 export function BandRowView({
   kind = 'band',
   state,
@@ -27,8 +28,8 @@ export function BandRowView({
   onEnd,
   className = '',
 }: {
-  kind?: 'band' | 'cuff';
-  state: BandState | CuffState;
+  kind?: 'band' | 'cuff' | 'elastic';
+  state: BandState | CuffState | ElasticState;
   locked: boolean;
   onToggle: () => void;
   onHeight: (mm: number) => void;
@@ -38,12 +39,13 @@ export function BandRowView({
   const slider = useRef<HTMLInputElement>(null);
   const drags = state.on && state.holds;
   useRangeEnd(slider, onEnd, [onEnd, drags]);
-  const { min, max } = RANGE[kind];
+  const { min, max } = 'range' in state ? state.range : RANGE[kind === 'cuff' ? 'cuff' : 'band'];
+  const size = (kind === 'elastic' ? elasticWidth : bandHeight)(state.heightMm);
   const help = useId();
   // It keeps the focus, so that the keyboard finds it and hears why.
   const off = 'disabled' in state && state.disabled;
   return (
-    <div className={`zip-row band-row ${kind === 'cuff' ? 'cuff-row ' : ''}${className}`.trim()} data-testid={`${kind}-row`} data-tool={kind}>
+    <div className={`zip-row band-row ${kind === 'band' ? '' : `${kind}-row `}${className}`.trim()} data-testid={`${kind}-row`} data-tool={kind}>
       <button type="button" role="switch" className="switch zip-switch" data-testid={`${kind}-switch`} aria-checked={state.on} aria-describedby={help} aria-disabled={off || undefined} disabled={locked} onClick={off ? undefined : onToggle}>
         <span className="switch-track" aria-hidden="true">
           <span className="switch-thumb" />
@@ -51,7 +53,7 @@ export function BandRowView({
         <span>{strings[kind].name}</span>
         {drags && (
           <span className="zip-length" data-testid={`${kind}-height`}>
-            {bandHeight(state.heightMm)}
+            {size}
           </span>
         )}
       </button>
@@ -62,7 +64,7 @@ export function BandRowView({
           className="band-slider"
           data-testid={`${kind}-slider`}
           aria-label={strings[kind].slider}
-          aria-valuetext={bandHeight(state.heightMm)}
+          aria-valuetext={size}
           min={min}
           max={max}
           step={BAND_STEP_MM}
@@ -96,14 +98,15 @@ export function BandRow({ className }: { className?: string }) {
   if (state === null || !shown) return null;
   return (
     <BandRowView
-      state={withLoss(state, interaction?.losses?.band)}
+      state={withLoss(state, interaction?.losses?.band, 'elastic')}
       locked={locked}
       className={className}
       onToggle={() => {
         if (clientGestureLocked(client)) return;
         gesture.close();
-        // A facing on the same border goes away with it: one choice, one step of Annulla.
-        inOneStep(() => client.beginGesture(), (c) => client.dispatch(c), bandTap(state, facingState(pattern, selection)?.entry ?? null));
+        // A facing or an elastic on the same border goes away with it: one choice, one step of Annulla.
+        const elastic = state.on ? null : elasticOn(pattern, state.curve);
+        inOneStep(() => client.beginGesture(), (c) => client.dispatch(c), bandTap(state, facingState(pattern, selection)?.entry ?? null), elastic);
       }}
       onHeight={(mm) => {
         if (!clientGestureLocked(client)) gesture.change(state.curve, mm);

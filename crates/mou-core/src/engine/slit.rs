@@ -128,7 +128,7 @@ impl Engine {
         self.slit.last_tap = None;
     }
 
-    /// `setZip`, `setFly`, `setSlit`, `setFlounce`, `setCollar` and `setCuff`.
+    /// `setZip`, `setFly`, `setSlit`, `setFlounce`, `setCollar`, `setBias`, `setCuff` and `setElastic`.
     pub(super) fn set_opening(&mut self, cmd: &Command) {
         match *cmd {
             Command::SetZip { curve, on, gesture } => self.set_zip(curve, on, gesture),
@@ -140,8 +140,10 @@ impl Engine {
                 gesture,
             } => self.set_flounce(curve, flounce, gesture),
             Command::SetCollar { curve, on, gesture } => self.set_collar(curve, on, gesture),
+            Command::SetBias { curve, gesture } => self.set_bias(curve, gesture),
             Command::SetFrontZip { curve, gesture } => self.set_front_zip(curve, gesture),
             Command::SetCuff { curve, mm, gesture } => self.set_cuff(curve, mm, gesture),
+            Command::SetElastic { curve, mm, gesture } => self.set_elastic(curve, mm, gesture),
             _ => {}
         }
     }
