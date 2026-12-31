@@ -277,20 +277,33 @@ fn nothing_is_gathered_by_hand() {
     }
 }
 
-/// Six sizes start at the same line of the casing: their numbers are side by side.
+/// Six sizes start at the same line of the casing: their numbers are side by side. Which sheet
+/// a number falls on depends on the last digits, so every sheet is looked at.
 #[test]
 fn the_numbers_of_the_sizes_are_apart() {
     let pdf = pdf_read::read(&skirt(44, Lang::En).nested(Paper::A4, &SIZES));
-    let first = |p: &&pdf_read::Page| p.texts.iter().any(|t| t.starts_with("A1 \u{B7} sheet "));
-    let page = pdf.pages.iter().find(first).expect("a sheet");
     let is_size = |t: &str| SIZES.iter().any(|s| s.to_string() == t);
-    let mut on: Vec<_> = page.written.iter().filter(|w| is_size(&w.text)).collect();
-    on.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
-    assert!(on.len() >= SIZES.len(), "{on:?}");
-    for w in on.windows(2) {
-        let far = w[0].at.distance(w[1].at);
-        assert!(far > 4.0, "{} and {}: {far:.1}", w[0].text, w[1].text);
+    let mut seen: Vec<&str> = Vec::new();
+    for page in pdf.pages.iter().filter(|p| is_sheet(p)) {
+        let on: Vec<_> = page.written.iter().filter(|w| is_size(&w.text)).collect();
+        seen.extend(on.iter().map(|w| w.text.as_str()));
+        for (i, a) in on.iter().enumerate() {
+            for b in &on[i + 1..] {
+                let far = a.at.distance(b.at);
+                assert!(far > 4.0, "{} and {}: {far:.1}", a.text, b.text);
+            }
+        }
     }
+    for size in SIZES {
+        assert!(
+            seen.contains(&size.to_string().as_str()),
+            "{size}: {seen:?}"
+        );
+    }
+}
+
+fn is_sheet(page: &pdf_read::Page) -> bool {
+    page.texts.iter().any(|t| t.contains(" \u{B7} sheet "))
 }
 
 /// Every hem of the trousers is that of the legs: no other is sewn.
